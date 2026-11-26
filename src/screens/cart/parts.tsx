@@ -1,6 +1,7 @@
 /**
  * Pieces shared by the Cart screens (Cart, Checkout, Tracking, Cart states).
- * Every value is copied from the Cart-*.dc.html design files.
+ * Every value is copied from the Cart-*.dc.html design files and the v3
+ * component specs in Brand-Components.dc.html.
  */
 import type { ReactNode } from 'react';
 import {
@@ -12,21 +13,35 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import {
+  AddButton,
+  Badge,
+  Button,
   DietMark,
   Icon,
   Kcal,
   PhotoPlaceholder,
-  Span,
   Tap,
   Text,
   type IconName,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { groupDigits, inr, useCart } from '../../state/cart';
-import { colors } from '../../theme/colors';
+import {
+  DAY_EATEN,
+  groupDigits,
+  inr,
+  plural,
+  productById,
+  useCart,
+  type CartLine,
+  type Product,
+  type ProductId,
+  type Totals,
+} from '../../state/cart';
+import { colors, type Diet } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
-import { type } from '../../theme/type';
+import { em, type } from '../../theme/type';
 
 /* ───────────── Shared styles ───────────── */
 
@@ -49,12 +64,59 @@ export const ui = StyleSheet.create({
   meta12: { fontSize: 12, lineHeight: 16, color: colors.ink3 },
   /** Price · 14/20 600 Ink-2, tabular */
   price: { ...type.price, fontVariant: ['tabular-nums'] },
+  /** Protein · 13/18 700 Protein Blue (always right after kcal) */
+  protein: {
+    ...ff('body', 700),
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
+  },
   tabular: { fontVariant: ['tabular-nums'] },
   /** Eyebrow in Ink-3 (state labels, "Order summary") */
   eyebrowMuted: { ...type.eyebrow, color: colors.ink3 },
 });
 
-/* ───────────── Link (14px 600 Turmeric Deep, 44px hit) ───────────── */
+/** Sheet grab handle colour drawn on the Cart boards. */
+export const HANDLE = '#CFC9E3';
+
+/* ───────────── Protein text ───────────── */
+
+/** "28 g protein": per item (meals) or per its kcal basis (groceries). */
+export const proteinText = (p: Product): string | undefined =>
+  p.protein == null ? undefined : `${p.protein} g protein`;
+
+/** A cart line's protein: the Light portion's for swapped meals. */
+export const proteinOf = (l: CartLine): string | undefined =>
+  l.product.kind === 'meal' ? `${l.protein} g protein` : proteinText(l.product);
+
+/* ───────────── Summaries ───────────── */
+
+/** "2 meals + 1 grocery · 680 kcal · 52 g protein" (Cart header). */
+export function cartSummary(t: Totals): string {
+  const counts = [
+    t.mealUnits ? plural(t.mealUnits, 'meal', 'meals') : '',
+    t.groceryUnits ? plural(t.groceryUnits, 'grocery', 'groceries') : '',
+  ].filter(Boolean);
+  if (!counts.length) {
+    return 'Nothing added yet';
+  }
+  const facts = t.mealUnits
+    ? ` · ${groupDigits(t.mealKcal)} kcal · ${t.protein} g protein`
+    : '';
+  return counts.join(' + ') + facts;
+}
+
+/** "2 meals · 680 kcal · 52 g protein" (Tracking · Your items). */
+export function mealsSummary(t: Totals): string {
+  if (!t.mealUnits) {
+    return plural(t.groceryUnits, 'grocery', 'groceries');
+  }
+  return `${plural(t.mealUnits, 'meal', 'meals')} · ${groupDigits(
+    t.mealKcal,
+  )} kcal · ${t.protein} g protein`;
+}
+
+/* ───────────── Link (14px 600 Violet Deep, 44px hit) ───────────── */
 
 /**
  * Text link with an optional leading icon and an accessibility label
@@ -66,7 +128,7 @@ export function Link({
   onPress,
   accessibilityLabel,
   left,
-  color = colors.turmericDeep,
+  color = colors.violetDeep,
   textStyle,
   style,
 }: {
@@ -121,19 +183,23 @@ export function Pill({
   );
 }
 
-/** "Not counted today" · Stone pill, Ink-3 text. */
+/** "Not counted today" · Lilac badge, Ink-3 text (07.5). */
 export function NotCountedPill({ style }: { style?: StyleProp<ViewStyle> }) {
-  return (
-    <Pill
-      label="Not counted today"
-      bg={colors.stone}
-      fg={colors.ink3}
-      style={[ui.selfStart, style]}
-    />
-  );
+  return <Badge tone="lilac" label="Not counted today" style={style} />;
 }
 
-/** Leaf Mist pill with a check ("Fits your goal · …", "Paid ₹673 via UPI"). */
+/** One USP chip · Lime Soft, #2F4500, 12px 700 (07.5). */
+export function UspChip({
+  label,
+  style,
+}: {
+  label: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return <Badge tone="usp" label={label} style={style} />;
+}
+
+/** Leaf Mist pill with a check ("Paid ₹673 via UPI"). */
 export function SuccessPill({
   label,
   style,
@@ -154,7 +220,7 @@ export function SuccessPill({
 
 /* ───────────── Section title row ───────────── */
 
-/** H3 title + 13/18 Ink-3 meta, baseline-aligned, 12px below. */
+/** H3 title + optional 13/18 Ink-3 meta, baseline-aligned, 12px below. */
 export function SectionTitle({
   title,
   meta,
@@ -169,7 +235,11 @@ export function SectionTitle({
       <Text style={[type.h3, s.shrink]} accessibilityRole="header">
         {title}
       </Text>
-      {meta ? <Text style={ui.meta13}>{meta}</Text> : null}
+      {meta ? (
+        <Text style={[ui.meta13, s.shrink]} numberOfLines={1}>
+          {meta}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -177,7 +247,7 @@ export function SectionTitle({
 /* ───────────── Qty stepper · 44 (20px icons) ───────────── */
 
 /**
- * The cart stepper: 44 high pill, 1.5px Forest Ink, 44×44 buttons with
+ * The cart stepper: 44 high pill, 1.5px Ink, 44×44 buttons with
  * 20px icons (the shared Stepper draws 16px icons). Trash at qty 1.
  */
 export function QtyStepper({
@@ -198,7 +268,7 @@ export function QtyStepper({
         onPress={() => onChange(qty - 1)}
         style={s.stepperBtn}
       >
-        <Icon name={atOne ? 'trash' : 'minus'} size={20} color={colors.forestInk} />
+        <Icon name={atOne ? 'trash' : 'minus'} size={20} color={colors.ink} />
       </Tap>
       <Text style={s.stepperCount}>{qty}</Text>
       <Tap
@@ -206,15 +276,13 @@ export function QtyStepper({
         onPress={() => onChange(qty + 1)}
         style={s.stepperBtn}
       >
-        <Icon name="plus" size={20} color={colors.forestInk} />
+        <Icon name="plus" size={20} color={colors.ink} />
       </Tap>
     </View>
   );
 }
 
 /* ───────────── Item name with the diet mark ───────────── */
-
-export type Diet = 'veg' | 'nonveg';
 
 export function ItemName({
   name,
@@ -242,51 +310,68 @@ export function ItemName({
   );
 }
 
-/* ───────────── kcal + price ───────────── */
+/* ───────────── kcal · protein · price ───────────── */
 
-/** kcal (kcal-M) over the price, optionally right-aligned. */
+/** kcal 18/24 over protein 13/18 700 over price 14/20 (07.1 order). */
 export function KcalStack({
   kcal,
   unit,
+  protein,
   price,
   align = 'left',
+  style,
 }: {
-  kcal: string | number;
+  kcal: number;
   unit?: string;
+  protein?: string;
   price: string;
   align?: 'left' | 'right';
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={align === 'right' ? s.alignRight : null}>
-      <Kcal
-        value={typeof kcal === 'number' ? groupDigits(kcal) : kcal}
-        unit={unit}
-      />
-      <Text style={ui.price}>{price}</Text>
+    <View style={[align === 'right' ? s.alignRight : null, style]}>
+      <Kcal value={groupDigits(kcal)} unit={unit} size="S" />
+      {protein ? (
+        <Text style={ui.protein} numberOfLines={1}>
+          {protein}
+        </Text>
+      ) : null}
+      <Text style={ui.price} numberOfLines={1}>
+        {price}
+      </Text>
     </View>
   );
 }
 
-/** kcal and price on one baseline (gap 10, or 8 on the add-on cards). */
+/** kcal · protein · price on one baseline (gap 10). */
 export function KcalRow({
   kcal,
   unit,
+  protein,
   price,
   gap = 10,
   style,
 }: {
-  kcal: string | number;
+  kcal: number;
   unit?: string;
-  price: string;
+  protein?: string;
+  price?: string;
   gap?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View style={[s.kcalRow, { gap }, style]}>
-      <Kcal value={kcal} unit={unit} />
-      <Text style={ui.price} numberOfLines={1}>
-        {price}
-      </Text>
+      <Kcal value={groupDigits(kcal)} unit={unit} size="S" />
+      {protein ? (
+        <Text style={ui.protein} numberOfLines={1}>
+          {protein}
+        </Text>
+      ) : null}
+      {price ? (
+        <Text style={ui.price} numberOfLines={1}>
+          {price}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -330,7 +415,6 @@ export function Thumb({
       importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}
     >
       <PhotoPlaceholder
-        tone="warm"
         label={placeholderLabel ?? undefined}
         showLabel={placeholderLabel !== null}
         style={box}
@@ -348,18 +432,37 @@ export type CartItem = {
   image?: ImageSourcePropType;
   /** alt / aria-label of the photo */
   photoLabel: string;
-  meta: string;
-  protein?: string;
-  portion?: string;
-  /** Shows the "Edit" portion link (→ Meal) */
-  editable?: boolean;
+  /** One USP chip (meals); groceries show "Not counted today" instead. */
+  usp?: string;
   notCounted?: boolean;
   kcal: number;
   unit?: string;
+  protein?: string;
   price: string;
 };
 
-/** 72px thumb · name · meta lines · kcal/price + 44 stepper. Padding 16. */
+/** A cart line in the shape the item row draws (per-item values). */
+export function toCartItem(l: CartLine): CartItem {
+  const meal = l.product.kind === 'meal';
+  return {
+    id: l.product.id,
+    name: l.product.name,
+    diet: l.product.diet,
+    image: l.product.image,
+    photoLabel: l.product.photoLabel,
+    usp: meal ? l.product.usp : undefined,
+    notCounted: !meal,
+    kcal: l.kcal,
+    unit: l.product.unit,
+    protein: proteinOf(l),
+    price: inr(l.price),
+  };
+}
+
+/**
+ * 72px thumb · name · USP chip (or "Not counted today") · kcal / protein /
+ * price + 44 stepper. Padding 16.
+ */
 export function CartItemRow({
   item,
   qty,
@@ -371,35 +474,23 @@ export function CartItemRow({
   onQty: (qty: number) => void;
   first: boolean;
 }) {
-  const nav = useNav();
   return (
     <View style={[s.itemRow, first ? null : ui.rowTop]}>
       <Thumb image={item.image} label={item.photoLabel} size={72} radius={14} />
       <View style={ui.flex}>
         <ItemName name={item.name} diet={item.diet} header />
-        <Text style={[ui.meta13, s.mt2]}>{item.meta}</Text>
-        {item.protein ? (
-          <View style={[s.metaLine, s.mt2]}>
-            <Text style={[ui.meta13, s.shrink]}>
-              <Span style={s.protein}>{item.protein}</Span> · {item.portion}
-              {item.editable ? ' ·' : ''}
-            </Text>
-            {item.editable ? (
-              <Tap
-                accessibilityRole="link"
-                accessibilityLabel={`Edit portion of ${item.name}`}
-                onPress={() => nav.navigate('Meal')}
-                hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}
-                pressScale={1}
-              >
-                <Text style={[ui.meta13, s.editText]}> Edit</Text>
-              </Tap>
-            ) : null}
-          </View>
+        {item.notCounted ? (
+          <NotCountedPill style={s.mt6} />
+        ) : item.usp ? (
+          <UspChip label={item.usp} style={s.mt6} />
         ) : null}
-        {item.notCounted ? <NotCountedPill style={s.mt6} /> : null}
         <View style={s.itemBottom}>
-          <KcalStack kcal={item.kcal} unit={item.unit} price={item.price} />
+          <KcalStack
+            kcal={item.kcal}
+            unit={item.unit}
+            protein={item.protein}
+            price={item.price}
+          />
           <QtyStepper qty={qty} onChange={onQty} name={item.name} />
         </View>
       </View>
@@ -410,84 +501,39 @@ export function CartItemRow({
 /* ───────────── Order summary row (Checkout, Tracking) ───────────── */
 
 export type OrderLine = {
+  key: string;
   name: string;
   diet: Diet;
   meta: string;
   notCounted?: boolean;
   kcal: number;
   unit?: string;
+  protein?: string;
   price: string;
 };
-
-export const ORDER_LINES: OrderLine[] = [
-  {
-    name: 'Paneer tikka millet bowl',
-    diet: 'veg',
-    meta: 'Qty 1 · Green Fork Kitchen',
-    kcal: 420,
-    price: '₹249',
-  },
-  {
-    name: 'Egg white veggie omelette',
-    diet: 'nonveg',
-    meta: 'Qty 1 · Protein Pot · Contains egg',
-    kcal: 260,
-    price: '₹179',
-  },
-  {
-    name: 'Unsweetened Greek yogurt',
-    diet: 'veg',
-    meta: 'Qty 1 · 400 g · 380 kcal pack',
-    notCounted: true,
-    kcal: 95,
-    unit: 'kcal/100 g',
-    price: '₹180',
-  },
-];
 
 /** The cart's lines as order rows (Checkout, Tracking): line totals per row. */
 export function useOrderLines(): OrderLine[] {
   const cart = useCart();
   return cart.lines.map(l => {
     const meal = l.product.kind === 'meal';
-    const meta = [
-      `Qty ${l.qty}`,
-      l.isLight ? 'Light' : null,
-      l.product.meta,
-    ].filter(Boolean);
+    const protein = meal ? `${l.qty * l.protein} g protein` : proteinOf(l);
     return {
+      key: l.product.id,
       name: l.product.name,
       diet: l.product.diet,
-      meta: meta.join(' · '),
+      meta: l.isLight ? `Qty ${l.qty} · Light` : `Qty ${l.qty}`,
       notCounted: !meal,
-      // Meals count toward today; groceries show kcal per 100 g.
+      // Meals count toward today; groceries show kcal per their basis.
       kcal: meal ? l.qty * l.kcal : l.kcal,
       unit: l.product.unit,
+      protein,
       price: inr(l.qty * l.price),
     };
   });
 }
 
-/** "Fits your goal · 340 kcal left today", or the over-target warning. */
-export function DayPill({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { dayLeft } = useCart();
-  return dayLeft < 0 ? (
-    <Pill
-      label={`${groupDigits(-dayLeft)} kcal over today’s target`}
-      bg={colors.chiliMist}
-      fg={colors.chili}
-      icon="alertCircle"
-      style={[ui.selfStart, style]}
-    />
-  ) : (
-    <SuccessPill
-      label={`Fits your goal · ${groupDigits(dayLeft)} kcal left today`}
-      style={style}
-    />
-  );
-}
-
-/** Name 14/20 600 · meta 12/16 (indented 20) · right-aligned kcal/price. */
+/** Name 14/20 600 · "Qty 1" 12/16 (indented 20) · right-aligned stack. */
 export function OrderItemRow({
   line,
   style,
@@ -502,7 +548,13 @@ export function OrderItemRow({
         <Text style={[ui.meta12, s.indent, s.mt2]}>{line.meta}</Text>
         {line.notCounted ? <NotCountedPill style={[s.indent, s.mt6]} /> : null}
       </View>
-      <KcalStack kcal={line.kcal} unit={line.unit} price={line.price} align="right" />
+      <KcalStack
+        kcal={line.kcal}
+        unit={line.unit}
+        protein={line.protein}
+        price={line.price}
+        align="right"
+      />
     </View>
   );
 }
@@ -525,7 +577,7 @@ export function DeliveryCard({
   return (
     <View style={[ui.card, ui.cardPad]} accessibilityLabel={accessibilityLabel}>
       <View style={s.addrRow}>
-        <Icon name="pin" size={20} color={colors.turmericDeep} />
+        <Icon name="pin" size={20} color={colors.violetDeep} />
         <View style={ui.flex}>
           <Text style={s.addrTitle}>{title}</Text>
           <Text style={[ui.meta13, s.mt2]}>{address}</Text>
@@ -541,109 +593,299 @@ export function DeliveryCard({
   );
 }
 
-/* ───────────── Day split bar + legend (Cart, Tracking) ───────────── */
+/* ───────────── Day ring (07.4) ───────────── */
+
+/** Ring sizes drawn on the boards: 64 (Cart, Tracking) and 40 (Checkout). */
+const RING = {
+  64: { r: 28, w: 7 },
+  40: { r: 17, w: 6 },
+} as const;
+
+/** "This order" share: Violet 40% on light, Lime 45% on Ink (the boards). */
+const RING_TONES = {
+  light: {
+    track: colors.lilac,
+    fill: colors.violet,
+    orderOpacity: 0.4,
+    label: colors.ink,
+  },
+  dark: {
+    track: colors.white14,
+    fill: colors.lime,
+    orderOpacity: 0.45,
+    label: '#FFFFFF',
+  },
+} as const;
+
+/** "Today: 580 kcal eaten plus 680 kcal in this order, 1,260 of 1,600 kcal, 79%" */
+export function dayRingLabel(t: Totals, withPct = true): string {
+  return `Today: ${groupDigits(DAY_EATEN)} kcal eaten plus ${groupDigits(
+    t.mealKcal,
+  )} kcal in this order, ${groupDigits(t.dayTotal)} of ${groupDigits(
+    t.dayTarget,
+  )} kcal${withPct ? `, ${t.dayTotalPct}%` : ''}`;
+}
 
 /**
- * Eaten · this order · left, as shares of the day's target. Defaults are the
- * design's 580 eaten (36.25%) and 680 this order (42.5%) of 1,600.
+ * Day ring: track Lilac, eaten Violet, this order Violet 40% (on Ink: White
+ * 14% track, Lime and Lime 45%). Over 100% the ring is simply full — no
+ * red, no warning.
  */
-export function SplitBar({
-  height,
-  eaten,
-  order,
-  rest,
-  restBorder,
-  eatenPart = 0.3625,
-  orderPart = 0.425,
+export function DayRing({
+  size = 64,
+  tone = 'light',
+  showPct = true,
   accessibilityLabel,
 }: {
-  height: number;
-  eaten: string;
-  order: string;
-  rest: string;
-  restBorder?: string;
-  eatenPart?: number;
-  orderPart?: number;
+  size?: keyof typeof RING;
+  tone?: keyof typeof RING_TONES;
+  showPct?: boolean;
   accessibilityLabel: string;
 }) {
-  const orderShare = Math.max(0, Math.min(orderPart, 1 - eatenPart));
-  const restShare = Math.max(0, 1 - eatenPart - orderShare);
+  const { mealKcal, dayTarget, dayTotal, dayTotalPct } = useCart();
+  const { r, w } = RING[size];
+  const t = RING_TONES[tone];
+  const c = size / 2;
+  const circ = 2 * Math.PI * r;
+  const full = dayTotal >= dayTarget;
+  const eatenDash = (Math.min(DAY_EATEN, dayTarget) / dayTarget) * circ;
+  const totalDash = (Math.min(dayTotal, dayTarget) / dayTarget) * circ;
+  const arc = {
+    cx: c,
+    cy: c,
+    r,
+    fill: 'none',
+    stroke: t.fill,
+    strokeWidth: w,
+    strokeLinecap: 'round' as const,
+    transform: `rotate(-90 ${c} ${c})`,
+  };
   return (
     <View
       accessible
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
-      style={[s.bar, { height }]}
+      style={{ width: size, height: size }}
     >
-      {eatenPart > 0 ? (
-        <View style={{ flex: eatenPart, backgroundColor: eaten }} />
-      ) : null}
-      {orderShare > 0 ? (
-        <View style={{ flex: orderShare, backgroundColor: order }} />
-      ) : null}
-      {restShare > 0 ? (
-        <View
-          style={[
-            { flex: restShare, backgroundColor: rest },
-            restBorder ? [s.border1, { borderColor: restBorder }] : null,
-          ]}
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <Circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke={t.track}
+          strokeWidth={w}
         />
+        {full ? (
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill="none"
+            stroke={t.fill}
+            strokeWidth={w}
+          />
+        ) : (
+          <>
+            {mealKcal > 0 ? (
+              <Circle
+                {...arc}
+                strokeOpacity={t.orderOpacity}
+                strokeDasharray={[totalDash, circ]}
+              />
+            ) : null}
+            {DAY_EATEN > 0 ? (
+              <Circle {...arc} strokeDasharray={[eatenDash, circ]} />
+            ) : null}
+          </>
+        )}
+      </Svg>
+      {showPct ? (
+        <View style={s.ringCenter} pointerEvents="none">
+          <Text
+            style={[
+              s.ringPct,
+              dayTotalPct >= 100 ? s.ringPct3 : null,
+              { color: t.label },
+            ]}
+          >
+            {dayTotalPct}%
+          </Text>
+        </View>
       ) : null}
     </View>
   );
 }
 
-/** Wrapping legend: 8×8 r2 swatches, 12/16, tabular. Hidden from a11y. */
-export function Legend({
-  color,
-  eaten,
-  order,
-  rest,
-  restBorder,
-  labels = ['580 eaten', '680 this order', '340 left'],
+/**
+ * Ring + eyebrow + "1,260 / 1,600 kcal today" + legend. Light: white card
+ * (Cart · "This order + your day"); dark: Ink card (Tracking · "Today’s
+ * calories").
+ */
+export function DaySummary({
+  title,
+  tone = 'light',
 }: {
-  color: string;
-  eaten: string;
-  order: string;
-  rest: string;
-  restBorder: string;
-  /** Eaten · this order · left (or over). */
-  labels?: [string, string, string];
+  title: string;
+  tone?: 'light' | 'dark';
 }) {
-  const items = [
-    { label: labels[0], bg: eaten },
-    { label: labels[1], bg: order },
-    { label: labels[2], bg: rest, border: restBorder },
-  ];
+  const cart = useCart();
+  const dark = tone === 'dark';
+  const { fill, orderOpacity } = RING_TONES[tone];
+  const sub = dark ? colors.onDarkMuted : colors.ink2;
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={s.legend}
-    >
-      {items.map(i => (
-        <View key={i.label} style={s.legendItem}>
-          <View
+    <View style={dark ? s.dayDark : [ui.card, s.dayLight]}>
+      <DayRing tone={tone} accessibilityLabel={dayRingLabel(cart)} />
+      <View style={ui.flex}>
+        <Text
+          style={[type.eyebrow, dark ? s.limeText : null]}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
+        <View style={s.dayNums}>
+          <Text
             style={[
-              s.swatch,
-              { backgroundColor: i.bg },
-              i.border ? [s.border1, { borderColor: i.border }] : null,
+              s.dayNum,
+              { color: dark ? colors.lime : colors.violetDeep },
             ]}
-          />
-          <Text style={[s.legendText, { color }]}>{i.label}</Text>
+          >
+            {groupDigits(cart.dayTotal)}
+          </Text>
+          <Text style={[s.dayOf, { color: sub }]} numberOfLines={1}>
+            / {groupDigits(cart.dayTarget)} kcal today
+          </Text>
         </View>
-      ))}
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={s.legend}
+        >
+          <LegendItem
+            dot={fill}
+            label={`${groupDigits(DAY_EATEN)} eaten`}
+            color={sub}
+          />
+          <LegendItem
+            dot={fill}
+            dotOpacity={orderOpacity}
+            label={`${groupDigits(cart.mealKcal)} this order`}
+            color={sub}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function LegendItem({
+  dot,
+  dotOpacity = 1,
+  label,
+  color,
+}: {
+  dot: string;
+  dotOpacity?: number;
+  label: string;
+  color: string;
+}) {
+  return (
+    <View style={s.legendItem}>
+      <View
+        style={[s.legendDot, { backgroundColor: dot, opacity: dotOpacity }]}
+      />
+      <Text style={[s.legendText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+/* ───────────── Empty cart (Cart, Cart states) ───────────── */
+
+const EMPTY_PICKS: ProductId[] = ['chaat', 'berryBowl', 'khichdi'];
+
+/**
+ * Bag tile · "Your cart is empty" · kcal left today · three picks with ADD
+ * · Browse meals. `onAdd` binds the ADD buttons to the cart.
+ */
+export function EmptyCart({
+  onAdd,
+  style,
+}: {
+  onAdd?: (id: ProductId) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const nav = useNav();
+  const { dayTarget } = useCart();
+  const picks = EMPTY_PICKS.map(productById).filter((p): p is Product => !!p);
+  return (
+    <View style={style}>
+      <View style={s.empty}>
+        <View style={s.emptyIcon}>
+          <Icon name="bag" size={24} color={colors.ink2} strokeWidth={1.6} />
+        </View>
+        <Text style={[type.h2, s.mt16, s.center]} accessibilityRole="header">
+          Your cart is empty
+        </Text>
+        <Text style={[type.body, s.mt4, s.center, s.leftToday]}>
+          {groupDigits(Math.max(0, dayTarget - DAY_EATEN))} kcal left today
+        </Text>
+      </View>
+      <View style={[ui.card, s.mt16]}>
+        {picks.map((p, i) => {
+          return (
+            <View key={p.id} style={[s.pick, i === 0 ? null : ui.rowTop]}>
+              <Tap
+                accessibilityRole="link"
+                onPress={() => nav.navigate('Meal')}
+                pressScale={0.99}
+                style={s.pickLink}
+              >
+                <Thumb
+                  image={p.image}
+                  size={56}
+                  radius={12}
+                  placeholderLabel={null}
+                />
+                <View style={ui.flex}>
+                  <ItemName name={p.name} diet={p.diet} />
+                  {p.usp ? <UspChip label={p.usp} style={s.mt4} /> : null}
+                  <KcalRow
+                    kcal={p.kcal}
+                    unit={p.unit}
+                    protein={proteinText(p)}
+                    gap={8}
+                    style={s.mt2}
+                  />
+                  <Text style={ui.price}>{inr(p.price)}</Text>
+                </View>
+              </Tap>
+              <AddButton
+                name={p.name}
+                onPress={onAdd ? () => onAdd(p.id) : undefined}
+              />
+            </View>
+          );
+        })}
+      </View>
+      <Button
+        label="Browse meals"
+        style={s.mt16}
+        onPress={() => nav.navigate('Home')}
+      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
-  border1: { borderWidth: 1 },
+  center: { textAlign: 'center' },
   mt2: { marginTop: 2 },
+  mt4: { marginTop: 4 },
   mt6: { marginTop: 6 },
+  mt16: { marginTop: 16 },
   indent: { marginLeft: 20 },
   alignRight: { alignItems: 'flex-end' },
+  limeText: { color: colors.lime },
   link: {
     minHeight: 44,
     flexDirection: 'row',
@@ -675,7 +917,7 @@ const s = StyleSheet.create({
     top: 0,
     bottom: 0,
     borderWidth: 1.5,
-    borderColor: colors.forestInk,
+    borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.surface,
   },
@@ -693,7 +935,7 @@ const s = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
     fontVariant: ['tabular-nums'],
-    color: colors.forestInk,
+    color: colors.ink,
   },
   nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   name15: {
@@ -701,14 +943,11 @@ const s = StyleSheet.create({
     flexShrink: 1,
     fontSize: 15,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   name14: { fontSize: 14, lineHeight: 20 },
   kcalRow: { flexDirection: 'row', alignItems: 'baseline' },
   itemRow: { flexDirection: 'row', gap: 12, padding: 16 },
-  metaLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  protein: { ...ff('body', 600), color: colors.proteinBlue },
-  editText: { ...ff('body', 600), color: colors.turmericDeep },
   itemBottom: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -719,21 +958,67 @@ const s = StyleSheet.create({
   orderRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   addrRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addrTitle: { ...ff('body', 700), fontSize: 14, lineHeight: 20 },
-  bar: {
-    flexDirection: 'row',
-    gap: 2,
-    marginTop: 14,
-    borderRadius: 999,
-    overflow: 'hidden',
+
+  ringCenter: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  ringPct: {
+    ...ff('display', 800),
+    fontSize: 16,
+    lineHeight: 20,
+    letterSpacing: em(-0.02, 16),
+  },
+  ringPct3: { fontSize: 14, letterSpacing: em(-0.02, 14) },
+  dayLight: {
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  dayDark: {
+    backgroundColor: colors.ink,
+    borderRadius: 18,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  dayNums: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    marginTop: 6,
+  },
+  dayNum: {
+    ...ff('display', 800),
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: em(-0.02, 22),
+  },
+  dayOf: { ...ff('body', 600), flexShrink: 1, fontSize: 14, lineHeight: 20 },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: 6,
+    rowGap: 4,
     columnGap: 14,
-    marginTop: 10,
+    marginTop: 4,
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  swatch: { width: 8, height: 8, borderRadius: 2 },
-  legendText: { fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  legendDot: { width: 8, height: 8, borderRadius: 999 },
+  legendText: { fontSize: 12, lineHeight: 16 },
+
+  empty: { alignItems: 'center', paddingTop: 8 },
+  emptyIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 999,
+    backgroundColor: colors.lilac,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leftToday: { ...ff('body', 700), color: colors.violetDeep },
+  pick: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  pickLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

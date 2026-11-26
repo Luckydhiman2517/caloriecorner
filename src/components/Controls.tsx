@@ -16,8 +16,8 @@ import { Text } from './Text';
 /* ───────────── Segmented (07.19) ───────────── */
 
 /**
- * Track Stone, padding 4, height 48, r14. Active segment white r11 with e1,
- * 14px 600 Forest Ink; inactive Ink-2.
+ * Track Lilac, padding 4, height 48, r14. Active segment white r11 with e1,
+ * 14px 600 Ink; inactive Ink-2.
  */
 export function Segmented<T extends string>({
   options,
@@ -61,13 +61,13 @@ export function Segmented<T extends string>({
                   <Icon
                     name={o.icon}
                     size={20}
-                    color={active ? colors.forestInk : colors.ink2}
+                    color={active ? colors.ink : colors.ink2}
                   />
                 ) : null}
                 <Text
                   style={[
                     styles.segmentText,
-                    { color: active ? colors.forestInk : colors.ink2 },
+                    { color: active ? colors.ink : colors.ink2 },
                   ]}
                 >
                   {o.label}
@@ -83,7 +83,7 @@ export function Segmented<T extends string>({
 
 /* ───────────── Radio / checkbox indicators · 24px ───────────── */
 
-/** Radio · off: 1.5px Line Strong ring. on: Forest Ink disc, 14px check. */
+/** Radio · off: 1.5px Line Strong ring. on: Ink disc, 14px check. */
 export function RadioDot({ selected }: { selected: boolean }) {
   return selected ? (
     <View style={styles.radioOn}>
@@ -94,7 +94,7 @@ export function RadioDot({ selected }: { selected: boolean }) {
   );
 }
 
-/** Checkbox · off: r7, 1.5px Line Strong. on: Forest Ink fill, white check. */
+/** Checkbox · off: r7, 1.5px Line Strong. on: Ink fill, white check. */
 export function CheckBox({ checked }: { checked: boolean }) {
   return checked ? (
     <View style={[styles.radioOn, styles.box]}>
@@ -108,7 +108,7 @@ export function CheckBox({ checked }: { checked: boolean }) {
 /* ───────────── Radio row (07.19) ───────────── */
 
 /**
- * 72px (60px for portion and payment) row, r18, 1px Line; 2px Forest Ink
+ * 72px (60px for portion and payment) row, r18, 1px Line; 2px Ink
  * when selected. Optional leading icon tile / content and trailing content.
  */
 export function RadioRow({
@@ -159,13 +159,13 @@ export function RadioRow({
   );
 }
 
-/** 44px Stone circle with a 22px icon — the goal-row leading tile. */
+/** 44px Lilac circle with a 22px icon — the goal-row leading tile. */
 export function IconTile({
   icon,
   size = 44,
   iconSize = 22,
-  background = colors.stone,
-  color = colors.forestInk,
+  background = colors.lilac,
+  color = colors.ink,
   radius = 999,
 }: {
   icon: Parameters<typeof Icon>[0]['name'];
@@ -202,7 +202,7 @@ type FieldProps = ComponentProps<typeof TextInput> & {
 
 /**
  * Label 13px 600 Ink-2 above, 8px gap. Field 52px r14, 1px Line Strong,
- * 16px text. Focus: 2px Forest Ink. Error: 1.5px Chili + 13/18 message
+ * 16px text. Focus: 2px Ink. Error: 1.5px Chili + 13/18 message
  * with a 16px alert icon.
  */
 export function TextField({
@@ -221,7 +221,7 @@ export function TextField({
   const border = error
     ? { borderWidth: 1.5, borderColor: colors.chili }
     : focused
-    ? { borderWidth: 2, borderColor: colors.forestInk }
+    ? { borderWidth: 2, borderColor: colors.ink }
     : { borderWidth: 1, borderColor: colors.lineStrong };
   return (
     <View style={containerStyle}>
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 4,
     borderRadius: 14,
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
   },
   segment: {
     flex: 1,
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 999,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -307,10 +307,10 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 15,
     borderWidth: 2,
-    borderColor: colors.forestInk,
+    borderColor: colors.ink,
   },
   rowBody: { flex: 1, minWidth: 0 },
-  rowTitle: { ...ff('body', 600), fontSize: 16, lineHeight: 22, color: colors.forestInk },
+  rowTitle: { ...ff('body', 600), fontSize: 16, lineHeight: 22, color: colors.ink },
   label: { marginBottom: 8 },
   field: {
     height: 52,
@@ -324,9 +324,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     paddingHorizontal: 16,
-    ...ff('body', 500),
+    ...ff('body', 400),
     fontSize: 16,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   unit: { paddingRight: 16, fontSize: 15, color: colors.ink3 },
   error: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },

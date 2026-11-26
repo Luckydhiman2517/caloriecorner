@@ -7,16 +7,26 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { colors } from '../theme/colors';
+import { colors, type Diet } from '../theme/colors';
 import { ff } from '../theme/fonts';
 import { em, type } from '../theme/type';
 import { Icon } from './Icon';
 import { Span, Text } from './Text';
 
-/* ───────────── Veg / non-veg mark (07.2) ───────────── */
+/* ───────────── Diet marks (07.2) ───────────── */
+
+export const DIET_LABEL: Record<Diet, string> = {
+  veg: 'Veg',
+  egg: 'Egg',
+  nonveg: 'Non-veg',
+  vegan: 'Vegan',
+  jain: 'Jain',
+};
 
 /**
- * 14px FSSAI mark. Veg = Leaf square + dot; non-veg = Chili square + triangle.
+ * FSSAI-style mark: 14px before every name, 16px in diet tiles. A white
+ * square with a 1.5px border in the diet's mark colour and a dot (6px at
+ * 14, 7px at 16); Non-veg has a triangle. Egg dishes get the Egg mark.
  * Inline before a name: 6px gap, 3px down (pass `style={{ marginTop: 3 }}`).
  */
 export function DietMark({
@@ -24,27 +34,30 @@ export function DietMark({
   style,
   size = 14,
 }: {
-  type: 'veg' | 'nonveg';
+  type: Diet;
   style?: StyleProp<ViewStyle>;
   size?: number;
 }) {
-  const c = diet === 'veg' ? colors.leaf : colors.chili;
+  const c = colors.diet[diet].mark;
+  const dot = size >= 16 ? 7 : 6;
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel={diet === 'veg' ? 'Veg' : 'Non-veg'}
+      accessibilityLabel={DIET_LABEL[diet]}
       style={[
         styles.mark,
         { borderColor: c, width: size, height: size },
         style,
       ]}
     >
-      {diet === 'veg' ? (
-        <View style={[styles.dot, { backgroundColor: c }]} />
-      ) : (
-        <Svg width={8} height={7} viewBox="0 0 8 7">
-          <Path d="M4 0 L8 7 L0 7 Z" fill={c} />
+      {diet === 'nonveg' ? (
+        <Svg width={dot + 2} height={dot + 1} viewBox="0 0 9 8">
+          <Path d="M4.5 0 L9 8 L0 8 Z" fill={c} />
         </Svg>
+      ) : (
+        <View
+          style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: c }}
+        />
       )}
     </View>
   );
@@ -53,9 +66,9 @@ export function DietMark({
 /* ───────────── kcal number (07.1) ───────────── */
 
 const KCAL_SIZES = {
-  /** kcal-M · 20/24 800 −0.01em, unit 12 700 */
-  M: { fontSize: 20, lineHeight: 24, tracking: -0.01, unit: 12 },
-  /** 18/24 800 (cart bar, pay bar) */
+  /** kcal-M · 18/22 800 −0.01em, unit Inter 12 600 Ink-2 (cards, rows) */
+  M: { fontSize: 18, lineHeight: 22, tracking: -0.01, unit: 12 },
+  /** 18/24 800 (bars) */
   S: { fontSize: 18, lineHeight: 24, tracking: -0.01, unit: 12 },
   /** Numeral-L · 32/36 */
   L: { fontSize: 32, lineHeight: 36, tracking: -0.02, unit: 14 },
@@ -64,14 +77,16 @@ const KCAL_SIZES = {
 } as const;
 
 /**
- * "420kcal" with the unit 12px 700 and a 2px gap.
+ * "420 kcal": the number in Schibsted 800 (Violet Deep on light, Lime on
+ * Ink), then one space and the unit in Inter 12 600 — Ink-2 on light; on
+ * any other number colour it takes the number's colour.
  * `unit` can carry a basis: "kcal/100 g", "kcal/egg", "kcal/serving".
  */
 export function Kcal({
   value,
   unit = 'kcal',
   size = 'M',
-  color = colors.turmericDeep,
+  color = colors.violetDeep,
   unitStyle,
   style,
 }: {
@@ -98,8 +113,14 @@ export function Kcal({
     >
       {value}
       {unit ? (
-        <Span style={[styles.unit, { fontSize: s.unit }, unitStyle]}>
-          {/* thin space ≈ the guideline's 2px gap at 12px */}
+        <Span
+          style={[
+            styles.unit,
+            { fontSize: s.unit },
+            color === colors.violetDeep ? styles.unitOnLight : null,
+            unitStyle,
+          ]}
+        >
           {' '}
           {unit}
         </Span>
@@ -112,12 +133,16 @@ export function Kcal({
 
 const BADGE_TONES = {
   protein: { bg: colors.proteinMist, fg: colors.proteinBlue },
-  kcal: { bg: colors.kcalCream, fg: colors.turmericDeep },
+  kcal: { bg: colors.violetMist, fg: colors.violetDeep },
   leaf: { bg: colors.leafMist, fg: colors.leaf },
   chili: { bg: colors.chiliMist, fg: colors.chili },
-  stone: { bg: colors.stone, fg: colors.ink2 },
-  white: { bg: colors.surface, fg: colors.turmericDeep },
-  dark: { bg: colors.forestInk, fg: '#FFFFFF' },
+  /** USP chip (07.5): Lime Soft, #2F4500, 12px 700 */
+  usp: { bg: colors.limeSoft, fg: colors.limeInk },
+  /** Badge (07.5): Lilac + Ink-3 · groceries, counts */
+  lilac: { bg: colors.lilac, fg: colors.ink3 },
+  lime: { bg: colors.lime, fg: colors.ink },
+  white: { bg: colors.surface, fg: colors.violetDeep },
+  dark: { bg: colors.ink, fg: '#FFFFFF' },
 } as const;
 
 export type BadgeTone = keyof typeof BADGE_TONES;
@@ -141,7 +166,14 @@ export function Badge({
     <View style={[styles.badge, { backgroundColor: t.bg }, style]}>
       {icon ? <Icon name={icon} size={16} color={t.fg} /> : null}
       {children ?? (
-        <Text style={[styles.badgeText, { color: t.fg }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.badgeText,
+            tone === 'usp' ? styles.uspText : null,
+            { color: t.fg },
+          ]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       )}
@@ -149,7 +181,7 @@ export function Badge({
   );
 }
 
-/* ───────────── Rating (Turmeric star, then the number) ───────────── */
+/* ───────────── Rating (Violet star, then the number) ───────────── */
 
 export function Rating({
   value,
@@ -162,9 +194,9 @@ export function Rating({
 }) {
   return (
     <View style={[styles.rating, style]}>
-      <Icon name="star" size={14} color={colors.turmeric} />
+      <Icon name="star" size={14} color={colors.violet} />
       <Text style={type.small}>
-        <Span style={[ff('body', 600), { color: colors.forestInk }]}>
+        <Span style={[ff('body', 600), { color: colors.ink }]}>
           {value}
         </Span>
         {meta ? ` · ${meta}` : ''}
@@ -174,15 +206,16 @@ export function Rating({
 }
 
 const styles = StyleSheet.create({
-  unit: { ...ff('display', 700), letterSpacing: 0 },
+  unit: { ...ff('body', 600), letterSpacing: 0 },
+  unitOnLight: { color: colors.ink2 },
   mark: {
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderRadius: 3,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  dot: { width: 6, height: 6, borderRadius: 3 },
   badge: {
     height: 24,
     paddingHorizontal: 10,
@@ -193,5 +226,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   badgeText: { ...ff('body', 600), fontSize: 12, lineHeight: 16 },
+  uspText: { ...ff('body', 700) },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

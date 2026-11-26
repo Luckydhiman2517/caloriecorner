@@ -1,17 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  Badge,
-  BottomBar,
-  Icon,
-  PhotoPlaceholder,
-  Screen,
-  Span,
-  Tap,
-  Text,
-} from '../../components';
+import { PhotoPlaceholder, Screen, Span, Text } from '../../components';
 import { useNav } from '../../navigation/types';
 import {
+  DAY_EATEN,
   groupDigits,
   inr,
   productById,
@@ -22,10 +14,12 @@ import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
 import {
-  AddBarButton,
+  DayRing,
+  DetailAddBar,
   DetailSheet,
   DetailTitle,
   HeroButton,
+  LilacTag,
   OptionRow,
   SectionTitle,
 } from './detailParts';
@@ -34,33 +28,57 @@ const MEAL_ID: ProductId = 'paneer';
 const NAME = 'Paneer tikka millet bowl';
 
 const PORTIONS = [
-  { value: 'regular', title: 'Regular', kcal: '420', price: '₹249' },
-  { value: 'large', title: 'Large', kcal: '560', price: '₹309' },
-  { value: 'light', title: 'Light', subtitle: 'less millet', kcal: '330', price: '₹229' },
+  { value: 'regular', title: 'Regular', kcal: '420', protein: '28 g protein', price: '₹249' },
+  { value: 'large', title: 'Large', kcal: '560', protein: '36 g protein', price: '₹309' },
+  {
+    value: 'light',
+    title: 'Light',
+    subtitle: 'less millet',
+    kcal: '330',
+    protein: '24 g protein',
+    price: '₹229',
+  },
 ] as const;
 
 type Portion = (typeof PORTIONS)[number]['value'];
 
 const ADD_ONS = [
-  { value: 'extra-paneer', title: 'Extra paneer', kcal: '+90', price: '₹60' },
-  { value: 'mint-yogurt-dip', title: 'Mint yogurt dip', kcal: '+45', price: '₹30' },
-  { value: 'roasted-seeds', title: 'Roasted seeds', kcal: '+60', price: '₹25' },
+  {
+    value: 'extra-paneer',
+    title: 'Extra paneer',
+    kcal: '+90',
+    protein: '+6 g protein',
+    price: '₹60',
+  },
+  {
+    value: 'mint-yogurt-dip',
+    title: 'Mint yogurt dip',
+    kcal: '+45',
+    protein: '+3 g protein',
+    price: '₹30',
+  },
+  {
+    value: 'roasted-seeds',
+    title: 'Roasted seeds',
+    kcal: '+60',
+    protein: '+3 g protein',
+    price: '₹25',
+  },
 ] as const;
 
 const MACROS = [
   { value: '28 g', label: 'protein', valueColor: colors.proteinBlue, dot: colors.proteinBlue },
-  { value: '38 g', label: 'carbs', valueColor: colors.forestInk, dot: colors.ink2 },
-  { value: '17 g', label: 'fat', valueColor: colors.forestInk, dot: colors.turmeric },
-  { value: '7 g', label: 'fibre', valueColor: colors.forestInk, dot: null },
+  { value: '38 g', label: 'carbs', valueColor: colors.ink, dot: colors.ink2 },
+  { value: '17 g', label: 'fat', valueColor: colors.ink, dot: colors.violet },
+  { value: '7 g', label: 'fibre', valueColor: colors.ink, dot: null },
 ] as const;
 
 const INGREDIENTS = [
   'Foxtail millet',
   'Paneer',
   'Bell peppers',
-  'Onion',
   'Mint chutney',
-  'Cold-pressed mustard oil',
+  'Mustard oil',
 ];
 
 /** 2.5 Meal detail — design file: Product-Meal.dc.html */
@@ -75,44 +93,28 @@ export default function MealScreen() {
   const product = productById(MEAL_ID);
   const unitKcal = line?.kcal ?? product?.kcal ?? 0;
   const unitPrice = line?.price ?? product?.price ?? 0;
-  const overBy = unitKcal - cart.dayLeft;
+  const unitProtein = line?.protein ?? product?.protein ?? 0;
+
+  // Your day with the bowls in the cart (one bowl before it is added).
+  const bowls = Math.max(qty, 1);
+  const bowlKcal = unitKcal * bowls;
+  const target = cart.dayTarget;
+  const withBowl = DAY_EATEN + bowlKcal;
+  const over = withBowl > target;
 
   return (
     <Screen
       bottomGap={0}
       footer={
-        <BottomBar>
-          {overBy > 0 ? (
-            <View style={styles.overBanner}>
-              <Icon name="alertCircle" size={20} color={colors.chili} />
-              <Text style={styles.overText}>
-                {qty ? 'Another bowl' : 'This bowl'} would put you{' '}
-                <Span style={ff('body', 700)}>{groupDigits(overBy)} kcal over</Span>
-                {" today's target"}
-              </Text>
-            </View>
-          ) : null}
-          <View style={[styles.barRow, overBy > 0 ? styles.barGap : null]}>
-            {qty ? (
-              <View style={styles.inCart}>
-                <Text style={styles.inCartLabel}>In cart: {qty}</Text>
-                <BarStepper
-                  qty={qty}
-                  name={NAME}
-                  onChange={q => cart.setQty(MEAL_ID, q)}
-                />
-              </View>
-            ) : null}
-            <AddBarButton
-              label={qty ? 'Add another' : 'Add to cart'}
-              labelSize={15}
-              kcal={String(unitKcal)}
-              price={inr(unitPrice)}
-              onPress={() => cart.add(MEAL_ID)}
-              style={styles.addAnother}
-            />
-          </View>
-        </BottomBar>
+        <DetailAddBar
+          name={NAME}
+          qty={qty}
+          onQtyChange={q => cart.setQty(MEAL_ID, q)}
+          onAdd={() => cart.add(MEAL_ID)}
+          kcal={groupDigits(unitKcal)}
+          protein={`${unitProtein} g protein`}
+          price={inr(unitPrice)}
+        />
       }
     >
       {/* Hero: dish photo placeholder with back + favourite over it */}
@@ -135,10 +137,9 @@ export default function MealScreen() {
       </View>
 
       <DetailSheet paddingBottom={28}>
-        <DetailTitle meta="Green Fork Kitchen · 25 min" title={NAME} />
+        <DetailTitle meta="Bowls · 25 min" title={NAME} />
         <Text style={[type.body, styles.lede]}>
-          Smoky tandoori paneer on foxtail millet with charred peppers and a bright
-          mint chutney.
+          Smoky paneer, foxtail millet, mint chutney.
         </Text>
 
         {/* Calories and macros */}
@@ -151,6 +152,9 @@ export default function MealScreen() {
             </View>
             <Text style={styles.kcalPrice}>₹249</Text>
           </View>
+          <Text style={styles.kcalProtein} numberOfLines={1}>
+            28 g protein
+          </Text>
           <View
             accessible
             accessibilityRole="image"
@@ -181,21 +185,38 @@ export default function MealScreen() {
           </View>
         </View>
 
-        {/* Fits your goal */}
-        <View style={styles.fit}>
-          <View style={styles.fitIcon}>
-            <Icon name="check" size={20} color="#FFFFFF" />
-          </View>
-          <View style={styles.fitBody}>
-            <Text style={styles.fitTitle}>
-              <Span style={styles.fitStrong}>Fits your goal</Span>
-              {' · 26% of your 1,600 kcal day'}
+        {/* Your day — track Lilac, eaten Violet, this bowl Violet 40% */}
+        <View style={styles.day} accessibilityLabel="Your day">
+          <DayRing
+            size={56}
+            radius={24}
+            strokeWidth={7}
+            eaten={DAY_EATEN}
+            extra={bowlKcal}
+            target={target}
+            accessibilityLabel={`With ${
+              bowls > 1 ? `${bowls} bowls` : 'this bowl'
+            }: ${groupDigits(withBowl)} of ${groupDigits(target)} kcal today`}
+          />
+          <View style={styles.dayBody}>
+            <Text style={styles.dayText}>
+              {over ? 'Puts you at ' : null}
+              <Span style={styles.dayNumber}>{groupDigits(withBowl)}</Span>
+              {` / ${groupDigits(target)}${over ? '' : ' kcal'} today`}
             </Text>
-            <Text style={styles.fitSub}>
-              1 already in your cart ·{' '}
-              <Span style={styles.fitSubStrong}>340 kcal left today</Span> after
-              your order
-            </Text>
+            <View style={styles.legend}>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, styles.legendEaten]} />
+                <Text style={styles.legendText}>{groupDigits(DAY_EATEN)} eaten</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, styles.legendThis]} />
+                <Text style={styles.legendText}>
+                  {groupDigits(bowlKcal)}{' '}
+                  {bowls > 1 ? `for ${bowls} bowls` : 'this bowl'}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
@@ -209,6 +230,7 @@ export default function MealScreen() {
                 title={p.title}
                 subtitle={'subtitle' in p ? p.subtitle : undefined}
                 kcal={p.kcal}
+                protein={p.protein}
                 price={p.price}
                 selected={portion === p.value}
                 onPress={() => setPortion(p.value)}
@@ -227,6 +249,7 @@ export default function MealScreen() {
                 kind="checkbox"
                 title={a.title}
                 kcal={a.kcal}
+                protein={a.protein}
                 price={a.price}
                 selected={!!addOns[a.value]}
                 onPress={() => setAddOns(s => ({ ...s, [a.value]: !s[a.value] }))}
@@ -240,58 +263,16 @@ export default function MealScreen() {
           <SectionTitle title="What's inside" />
           <View style={styles.ingredients}>
             {INGREDIENTS.map(i => (
-              <Badge key={i} tone="stone" label={i} />
+              <LilacTag key={i} label={i} />
             ))}
           </View>
-          <View style={styles.allergens}>
-            <Text style={styles.allergensText}>
-              <Span style={styles.allergensLabel}>Allergens:</Span> dairy
-            </Text>
-            <View style={styles.checked}>
-              <Icon name="check" size={16} color={colors.leaf} />
-              <Text style={styles.checkedText}>
-                Calories checked by our nutritionist · per bowl, as served
-              </Text>
-            </View>
-          </View>
+          <Text style={styles.allergens}>
+            <Span style={styles.allergensLabel}>Allergens:</Span> dairy · calories
+            lab-checked
+          </Text>
         </View>
       </DetailSheet>
     </Screen>
-  );
-}
-
-/**
- * Bottom-bar qty stepper: 52 high, 1.5px Forest Ink, r14, 48×49 buttons
- * with 20px icons (trash at 1).
- */
-function BarStepper({
-  qty,
-  name,
-  onChange,
-}: {
-  qty: number;
-  name: string;
-  onChange: (qty: number) => void;
-}) {
-  const atOne = qty <= 1;
-  return (
-    <View accessibilityLabel="Quantity in cart" style={styles.stepper}>
-      <Tap
-        accessibilityLabel={atOne ? `Remove ${name}` : `Decrease ${name}`}
-        onPress={() => onChange(qty - 1)}
-        style={styles.stepperBtn}
-      >
-        <Icon name={atOne ? 'trash' : 'minus'} size={20} color={colors.forestInk} />
-      </Tap>
-      <Text style={styles.stepperCount}>{qty}</Text>
-      <Tap
-        accessibilityLabel={`Increase ${name}`}
-        onPress={() => onChange(qty + 1)}
-        style={styles.stepperBtn}
-      >
-        <Icon name="plus" size={20} color={colors.forestInk} />
-      </Tap>
-    </View>
   );
 }
 
@@ -304,7 +285,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     padding: 16,
     borderRadius: 18,
-    backgroundColor: colors.kcalCream,
+    backgroundColor: colors.violetMist,
   },
   kcalTop: {
     flexDirection: 'row',
@@ -318,11 +299,18 @@ const styles = StyleSheet.create({
     fontSize: 44,
     lineHeight: 44,
     letterSpacing: em(-0.02, 44),
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
-  kcalUnit: { ...ff('body', 700), fontSize: 16, lineHeight: 20, color: colors.turmericDeep },
+  kcalUnit: { ...ff('body', 700), fontSize: 16, lineHeight: 20, color: colors.violetDeep },
   kcalBasis: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.ink2 },
   kcalPrice: { ...ff('body', 600), fontSize: 15, lineHeight: 20, color: colors.ink2 },
+  kcalProtein: {
+    ...ff('body', 700),
+    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
+  },
   split: {
     marginTop: 16,
     height: 10,
@@ -334,7 +322,7 @@ const styles = StyleSheet.create({
   splitPart: { height: 10 },
   splitProtein: { flex: 27, backgroundColor: colors.proteinBlue },
   splitCarbs: { flex: 36, backgroundColor: colors.ink2 },
-  splitFat: { flex: 37, backgroundColor: colors.turmeric },
+  splitFat: { flex: 37, backgroundColor: colors.violet },
   macros: { marginTop: 14, flexDirection: 'row', gap: 8 },
   macro: { flex: 1 },
   macroValue: { ...ff('display', 700), fontSize: 16, lineHeight: 20 },
@@ -348,89 +336,38 @@ const styles = StyleSheet.create({
   macroDotRing: { borderWidth: 1.5, borderColor: colors.ink3 },
   macroLabel: { fontSize: 12, lineHeight: 16, color: colors.ink2 },
 
-  fit: {
+  day: {
     marginTop: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 18,
-    backgroundColor: colors.leafMist,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  fitIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 999,
-    backgroundColor: colors.leaf,
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 14,
   },
-  fitBody: { flex: 1 },
-  fitTitle: { ...ff('body', 500), fontSize: 15, lineHeight: 20, color: colors.forestInk },
-  fitStrong: { ...ff('body', 700), color: colors.leaf },
-  fitSub: { marginTop: 4, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  fitSubStrong: { ...ff('body', 700), color: colors.forestInk },
+  dayBody: { flex: 1, minWidth: 0 },
+  dayText: { ...ff('body', 600), fontSize: 16, lineHeight: 22, color: colors.ink },
+  dayNumber: { ...ff('display', 800), color: colors.violetDeep },
+  legend: {
+    marginTop: 4,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 8, height: 8, borderRadius: 999 },
+  legendEaten: { backgroundColor: colors.violet },
+  legendThis: { backgroundColor: colors.violet40 },
+  legendText: { fontSize: 12, lineHeight: 16, color: colors.ink2 },
 
   fieldset: { marginTop: 28 },
   options: { paddingTop: 12, gap: 8 },
 
   ingredients: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  allergens: {
-    marginTop: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  allergensText: { fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  allergensLabel: { ...ff('body', 600), color: colors.forestInk },
-  checked: { marginTop: 8, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  checkedText: { flex: 1, fontSize: 12, lineHeight: 16, color: colors.ink3 },
-
-  overBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: colors.chiliMist,
-  },
-  overText: {
-    ...ff('body', 500),
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.chili,
-  },
-  barRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  barGap: { marginTop: 12 },
-  inCart: { gap: 4 },
-  inCartLabel: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.ink3 },
-  addAnother: { flex: 1, minWidth: 0, paddingHorizontal: 10 },
-
-  stepper: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.forestInk,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-  },
-  stepperBtn: {
-    width: 48,
-    height: 49,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperCount: {
-    ...ff('display', 700),
-    minWidth: 24,
-    textAlign: 'center',
-    fontSize: 16,
-    lineHeight: 20,
-    color: colors.forestInk,
-  },
+  allergens: { marginTop: 12, fontSize: 13, lineHeight: 18, color: colors.ink2 },
+  allergensLabel: { ...ff('body', 600), color: colors.ink },
 });

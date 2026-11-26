@@ -13,10 +13,16 @@ import {
   TextField,
   type IconName,
 } from '../../components';
-import { useNav } from '../../navigation/types';
+import { updateAddress } from '../../api/account';
+import { errorMessage, fieldErrors } from '../../api/errors';
+import type { Address, AddressPatch } from '../../api/types';
+import { useAuth } from '../../auth/AuthProvider';
+import { popToRoute, useNav, useParams } from '../../navigation/types';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
+import { FormError } from './FormError';
+import { DEFAULT_PLACE } from './places';
 
 type SaveAs = 'home' | 'work' | 'other';
 
@@ -26,13 +32,113 @@ const SAVE_AS: { value: SaveAs; label: string; icon: IconName }[] = [
   { value: 'other', label: 'Other', icon: 'pin' },
 ];
 
-/** 1.7 Confirm address — design file: Onboard-LocationConfirm.dc.html */
+/**
+ * 1.7 Confirm address — design file: Onboard-LocationConfirm.dc.html
+ *
+ * Four uses, by params:
+ * - onboarding step 1 (no returnTo): save, then on to the goal
+ * - changing the delivery address (returnTo Home / Checkout): the new
+ *   address becomes the default, then back there
+ * - adding from Saved addresses (returnTo SavedAddresses): save, back there
+ * - editing a saved address (address): flat, landmark and Home/Work/Other
+ *   → PATCH /users/me/addresses/:id; the place itself stays as it is
+ */
 export default function LocationConfirmScreen() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
-  const [flat, setFlat] = useState('Flat 402, Sunrise Apartments');
-  const [landmark, setLandmark] = useState('');
-  const [saveAs, setSaveAs] = useState<SaveAs>('home');
+  const params = useParams<'LocationConfirm'>();
+  const { status, addAddress } = useAuth();
+  const place = params?.place ?? DEFAULT_PLACE;
+  const returnTo = params?.returnTo;
+  const editing = params?.address;
+  const toSaved = returnTo === 'SavedAddresses';
+  const picking = !!returnTo && !toSaved;
+  const next = (notice?: string) => {
+    if (!returnTo) {
+      nav.navigate('PickGoal');
+    } else {
+      popToRoute(nav, returnTo, toSaved && notice ? { notice } : undefined);
+    }
+  };
+  // Opened from the screens index (no place) it shows the drawn values.
+  const [flat, setFlat] = useState(
+    editing?.flat ?? (params ? '' : 'Flat 402, Sunrise Apartments'),
+  );
+  const [landmark, setLandmark] = useState(editing?.landmark ?? '');
+  const [saveAs, setSaveAs] = useState<SaveAs>(editing?.label ?? 'home');
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<{
+    flat?: string;
+    landmark?: string;
+    form?: string;
+  }>({});
+
+  /** Edit mode: only the fields that changed (null clears the landmark). */
+  const changes = (address: Address, flatValue: string): AddressPatch => {
+    const patch: AddressPatch = {};
+    if (saveAs !== address.label) {
+      patch.label = saveAs;
+    }
+    if (flatValue !== address.flat) {
+      patch.flat = flatValue;
+    }
+    const landmarkValue = landmark.trim() || null;
+    if (landmarkValue !== (address.landmark || null)) {
+      patch.landmark = landmarkValue;
+    }
+    return patch;
+  };
+
+  /**
+   * Saves the address, then on to the goal (onboarding step 1) or back to
+   * the screen that opened this one.
+   */
+  const confirm = async () => {
+    if (status !== 'signedIn') {
+      next(); // design preview, nobody signed in
+      return;
+    }
+    const flatValue = flat.trim();
+    if (!flatValue) {
+      setErrors({ flat: 'Enter your flat or house number' });
+      return;
+    }
+    setBusy(true);
+    setErrors({});
+    try {
+      if (editing) {
+        const patch = changes(editing, flatValue);
+        if (Object.keys(patch).length) {
+          await updateAddress(editing.id, patch);
+          next('Address updated.');
+        } else {
+          next();
+        }
+        return;
+      }
+      await addAddress({
+        label: saveAs,
+        placeName: place.placeName,
+        addressLine: place.addressLine,
+        flat: flatValue,
+        ...(landmark.trim() ? { landmark: landmark.trim() } : {}),
+        city: place.city,
+        pincode: place.pincode,
+        location: { latitude: place.latitude, longitude: place.longitude },
+        ...(picking ? { isDefault: true } : {}),
+      });
+      next('Address added.');
+    } catch (e) {
+      const f = fieldErrors(e);
+      setErrors(
+        f.flat || f.landmark
+          ? { flat: f.flat, landmark: f.landmark }
+          : { form: errorMessage(e) },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Screen
@@ -44,7 +150,7 @@ export default function LocationConfirmScreen() {
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel="Map with the pin on 27th Main, HSR Layout Sector 2"
+        accessibilityLabel={`Map with the pin on ${place.addressLine}`}
         style={styles.map}
       >
         <MapArt />
@@ -71,34 +177,55 @@ export default function LocationConfirmScreen() {
 
       {/* Address sheet */}
       <View style={styles.sheet}>
-        <Text style={type.eyebrow}>STEP 1 OF 2 · DELIVERY</Text>
+        <Text style={type.eyebrow}>
+          {editing
+            ? 'EDIT ADDRESS'
+            : toSaved
+            ? 'NEW ADDRESS'
+            : picking
+            ? 'NEW DELIVERY ADDRESS'
+            : 'STEP 1 OF 3 · DELIVERY'}
+        </Text>
 
         <View style={styles.place}>
           <View style={styles.placeTile}>
-            <Icon name="pin" size={20} color={colors.turmericDeep} />
+            <Icon name="pin" size={20} color={colors.violetDeep} />
           </View>
           <View style={styles.placeBody}>
             <Text style={styles.placeTitle} accessibilityRole="header">
-              HSR Layout Sector 2
+              {place.placeName}
             </Text>
-            <Text style={type.small}>27th Main, Bengaluru 560102</Text>
+            <Text style={type.small}>{place.addressLine}</Text>
           </View>
-          <Tap
-            accessibilityRole="link"
-            accessibilityLabel="Change location"
-            onPress={() => nav.navigate('Location', undefined, { pop: true })}
-            hitSlop={{ left: 8, right: 8 }}
-            style={styles.change}
-          >
-            <Text style={styles.changeText}>Change</Text>
-          </Tap>
+          {/* Editing keeps the place: to move, add a new address instead. */}
+          {editing ? null : (
+            <Tap
+              accessibilityRole="link"
+              accessibilityLabel="Change location"
+              onPress={() =>
+                nav.navigate('Location', returnTo ? { returnTo } : undefined, {
+                  pop: true,
+                })
+              }
+              hitSlop={{ left: 8, right: 8 }}
+              style={styles.change}
+            >
+              <Text style={styles.changeText}>Change</Text>
+            </Tap>
+          )}
         </View>
 
         <TextField
           label="Flat / house no. & building"
           containerStyle={styles.flat}
           value={flat}
-          onChangeText={setFlat}
+          onChangeText={t => {
+            setFlat(t);
+            setErrors(e => ({ ...e, flat: undefined, form: undefined }));
+          }}
+          placeholder="e.g. Flat 402, Sunrise Apartments"
+          maxLength={120}
+          error={errors.flat}
           autoComplete="address-line1"
           textContentType="streetAddressLine1"
           accessibilityLabel="Flat / house no. & building"
@@ -110,7 +237,12 @@ export default function LocationConfirmScreen() {
         </Text>
         <TextField
           value={landmark}
-          onChangeText={setLandmark}
+          onChangeText={t => {
+            setLandmark(t);
+            setErrors(e => ({ ...e, landmark: undefined, form: undefined }));
+          }}
+          maxLength={120}
+          error={errors.landmark}
           placeholder="e.g. Near BDA Complex"
           autoComplete="address-line2"
           textContentType="streetAddressLine2"
@@ -139,9 +271,22 @@ export default function LocationConfirmScreen() {
 
         <View style={styles.spacer} />
 
+        {errors.form ? (
+          <FormError message={errors.form} style={styles.formError} />
+        ) : null}
         <Button
-          label="Confirm location"
-          onPress={() => nav.navigate('PickGoal')}
+          label={
+            editing
+              ? 'Save changes'
+              : toSaved
+              ? 'Save address'
+              : picking
+              ? 'Deliver here'
+              : 'Confirm location'
+          }
+          loading={busy}
+          loadingLabel="Saving…"
+          onPress={confirm}
         />
       </View>
     </Screen>
@@ -150,7 +295,7 @@ export default function LocationConfirmScreen() {
 
 /**
  * Radio chip · 36px pill in a 44px hit, padding 0 14, 16px icon + 14px 500.
- * on: Forest Ink fill, white; off: white, 1px Line Strong.
+ * on: Ink fill, white; off: white, 1px Line Strong.
  */
 function RadioChip({
   label,
@@ -163,7 +308,7 @@ function RadioChip({
   selected: boolean;
   onPress: () => void;
 }) {
-  const fg = selected ? '#FFFFFF' : colors.forestInk;
+  const fg = selected ? '#FFFFFF' : colors.ink;
   return (
     <Tap
       accessibilityRole="radio"
@@ -195,7 +340,7 @@ function MapArt() {
       <Rect x={246} y={66} width={62} height={36} rx={8} fill={colors.mapBlockLight} />
       <Rect x={58} y={300} width={58} height={40} rx={8} fill={colors.mapBlockLight} />
       <Rect x={250} y={270} width={70} height={40} rx={10} fill={colors.mapBlock} />
-      <G fill="none" stroke={colors.stone} strokeWidth={6} strokeLinecap="round">
+      <G fill="none" stroke={colors.lilac} strokeWidth={6} strokeLinecap="round">
         <Path d="M-10 48H400" />
         <Path d="M-10 214H400" />
         <Path d="M-10 356H400" />
@@ -213,17 +358,17 @@ function MapArt() {
         cy={216}
         rx={9}
         ry={3.5}
-        fill={colors.forestInk}
+        fill={colors.ink}
         fillOpacity={0.25}
       />
       <G transform="translate(171 158)">
         <Path
           d="M24 2C12.4 2 3 11.2 3 22.6 3 38 24 58 24 58s21-20 21-35.4C45 11.2 35.6 2 24 2z"
-          fill={colors.forestInk}
+          fill={colors.ink}
           stroke="#FFFFFF"
           strokeWidth={2}
         />
-        <Circle cx={24} cy={22.5} r={8} fill={colors.turmeric} />
+        <Circle cx={24} cy={22.5} r={8} fill={colors.lime} />
       </G>
     </Svg>
   );
@@ -233,7 +378,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1 },
   map: {
     height: 420,
-    backgroundColor: colors.placeholderGreen,
+    backgroundColor: colors.mapGround,
     overflow: 'hidden',
   },
   hintWrap: {
@@ -250,7 +395,7 @@ const styles = StyleSheet.create({
     height: 32,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
   },
   hintText: {
     ...ff('body', 600),
@@ -280,7 +425,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: colors.kcalCream,
+    backgroundColor: colors.violetMist,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -290,10 +435,10 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     letterSpacing: em(-0.01, 20),
-    color: colors.forestInk,
+    color: colors.ink,
   },
   change: { minHeight: 44, justifyContent: 'center' },
-  changeText: { ...ff('body', 600), fontSize: 14, color: colors.turmericDeep },
+  changeText: { ...ff('body', 600), fontSize: 14, color: colors.violetDeep },
   flat: { marginTop: 20 },
   input: { ...ff('body', 400) },
   landmarkLabel: { marginTop: 12, marginBottom: 8 },
@@ -310,8 +455,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
   },
-  chipOn: { backgroundColor: colors.forestInk, borderColor: colors.forestInk },
+  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipOff: { backgroundColor: colors.surface, borderColor: colors.lineStrong },
   chipText: { ...ff('body', 500), fontSize: 14 },
   spacer: { flexGrow: 1, minHeight: 16 },
+  formError: { marginTop: 0, marginBottom: 12 },
 });

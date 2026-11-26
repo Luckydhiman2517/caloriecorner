@@ -73,3 +73,16 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# App configuration (API address, timeouts). Copy .env.example to .env.
+# Values are compiled into the app bundle, so .env must never hold secrets;
+# it is ignored so each developer can point at their own API.
+.env
+.env.*
+!.env.example
+
+# Firebase app config (API key, project and client IDs). This repository is
+# public, so download your own copies from the Firebase console (Project
+# settings → Your apps) into these paths instead of committing them.
+android/app/google-services.json
+ios/CalorieCorner/GoogleService-Info.plist

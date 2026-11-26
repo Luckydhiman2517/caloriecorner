@@ -1,167 +1,182 @@
-import { Image, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { images } from '../../assets/images';
+import { useEffect } from 'react';
 import {
-  BottomBar,
+  Image,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { images } from '../../assets/images';
+import { useAuth } from '../../auth/AuthProvider';
+import {
   Button,
-  DietMark,
   Icon,
-  Kcal,
   LogoPill,
   Screen,
   Span,
   Text,
-  TextLink,
-  type IconName,
+  Toast,
 } from '../../components';
 import { useNav } from '../../navigation/types';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
-import { type } from '../../theme/type';
+import { em } from '../../theme/type';
+import { TermsLine } from './TermsLine';
+
+/** Photo block height; the Ink sheet overlaps its last 28px. */
+const HERO_H = 612;
+/** muesli-bowl-hero.jpg is 1179×640. */
+const PHOTO_W = 1179;
+const PHOTO_H = 640;
+/** CSS `object-position: 38% 50%`. */
+const PHOTO_X = 0.38;
+const PHOTO_Y = 0.5;
 
 /** 1.1 Welcome — design file: Onboard-Welcome.dc.html */
 export default function WelcomeScreen() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // "You were signed out…" after the server ended the session.
+  const { notice, clearNotice } = useAuth();
+  useEffect(() => {
+    if (!notice) {
+      return;
+    }
+    const id = setTimeout(clearNotice, 6000);
+    return () => clearTimeout(id);
+  }, [notice, clearNotice]);
+
+  // object-fit: cover, positioned 38% across like the design.
+  const scale = Math.max(width / PHOTO_W, HERO_H / PHOTO_H);
+  const photo = {
+    width: PHOTO_W * scale,
+    height: PHOTO_H * scale,
+    left: (width - PHOTO_W * scale) * PHOTO_X,
+    top: (HERO_H - PHOTO_H * scale) * PHOTO_Y,
+  };
 
   return (
-    <Screen
-      footer={
-        <BottomBar border={false} background={colors.paper} style={styles.footer}>
-          <Button label="Get started" onPress={() => nav.navigate('Login')} />
-          <View style={styles.center}>
-            <TextLink
-              label="I already have an account"
-              onPress={() => nav.navigate('Login')}
-              style={styles.haveAccount}
-            />
-          </View>
-          <Text style={styles.legal}>
-            By continuing you agree to our <Span style={styles.legalLink}>Terms</Span>
-            {' & '}
-            <Span style={styles.legalLink}>Privacy Policy</Span>
-          </Text>
-        </BottomBar>
-      }
-    >
-      {/* Hero photo, 400px with 28px bottom corners */}
+    <Screen background={colors.ink} bottomGap={0} contentStyle={styles.content}>
       <View style={styles.hero}>
         <Image
           source={images.muesliBowlHero}
+          accessible
+          accessibilityRole="image"
           accessibilityLabel="Top-down bowl of yogurt with muesli, berries and dates"
-          style={styles.heroImage}
+          style={[styles.photo, photo]}
           resizeMode="cover"
         />
-        <LogoPill style={[styles.logo, { top: 16 + insets.top }]} />
-        <View style={styles.heroCard}>
-          <View style={styles.heroCardName}>
-            <DietMark type="veg" />
-            <Text style={styles.heroCardNameText}>Berry muesli yogurt bowl</Text>
-          </View>
-          <View style={styles.heroCardNumbers}>
-            <Kcal value={340} />
-            <Text style={type.price}>₹199</Text>
-          </View>
+        <Svg
+          width="100%"
+          height={160 + insets.top}
+          style={styles.scrim}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Defs>
+            <LinearGradient id="welcomeScrim" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.ink} stopOpacity={0.6} />
+              <Stop offset="1" stopColor={colors.ink} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#welcomeScrim)" />
+        </Svg>
+
+        {/* 3-step progress strip: photo 1 of 3 */}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel="Photo 1 of 3"
+          style={[styles.strip, { top: 12 + insets.top }]}
+        >
+          <View style={[styles.stripStep, styles.stripOn]} />
+          <View style={styles.stripStep} />
+          <View style={styles.stripStep} />
         </View>
+
+        <LogoPill style={[styles.logo, { top: 28 + insets.top }]} />
+
+        {notice ? (
+          <Toast
+            message={notice}
+            action="OK"
+            onAction={clearNotice}
+            style={[styles.notice, { top: 88 + insets.top }]}
+          />
+        ) : null}
       </View>
 
-      <View style={styles.body}>
-        <Text style={type.h1} accessibilityRole="header">
-          Eat for your goal.
+      <View style={styles.sheet}>
+        <Text style={styles.h1} accessibilityRole="header">
+          Welcome to{'\n'}
+          <Span style={styles.h1Accent}>Calorie Corner</Span>
         </Text>
-        <Text style={[type.body, styles.lede]}>
-          Meals and groceries ranked by calories — not just price.
-        </Text>
+        <Text style={styles.lede}>{"India's calorie-first food app."}</Text>
 
-        <View style={styles.list}>
-          <Feature
-            icon="flame"
-            tileBg={colors.kcalCream}
-            tileFg={colors.turmericDeep}
-            text="Calories shown before price, on everything"
-          />
-          <Feature
-            icon="target"
-            tileBg={colors.stone}
-            tileFg={colors.forestInk}
-            text="Picks for weight loss, gain or muscle"
-          />
-          <Feature
-            icon="leaf"
-            tileBg={colors.leafMist}
-            tileFg={colors.leaf}
-            text="Veg & non-veg, clearly marked"
-          />
-        </View>
+        <View style={styles.spacer} />
+
+        <Button
+          label="Continue with phone"
+          left={<Icon name="mobile" size={20} color="#FFFFFF" />}
+          style={styles.cta}
+          onPress={() => nav.navigate('Login')}
+        />
+        <TermsLine onDark style={styles.terms} />
       </View>
     </Screen>
   );
 }
 
-function Feature({
-  icon,
-  tileBg,
-  tileFg,
-  text,
-}: {
-  icon: IconName;
-  tileBg: string;
-  tileFg: string;
-  text: string;
-}) {
-  return (
-    <View style={styles.feature}>
-      <View style={[styles.featureTile, { backgroundColor: tileBg }]}>
-        <Icon name={icon} size={20} color={tileFg} />
-      </View>
-      <Text style={styles.featureText}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  hero: { height: 400 },
-  heroImage: {
-    width: '100%',
-    height: 400,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-  },
-  logo: { position: 'absolute', left: 20 },
-  heroCard: {
+  content: { flexGrow: 1 },
+  hero: { height: HERO_H, overflow: 'hidden' },
+  photo: { position: 'absolute' },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0 },
+  strip: {
     position: 'absolute',
-    left: 20,
-    bottom: 20,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
     gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
   },
-  heroCardName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  heroCardNameText: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.ink2 },
-  heroCardNumbers: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  body: { paddingTop: 24, paddingHorizontal: 20 },
-  lede: { marginTop: 8 },
-  list: { marginTop: 24, gap: 12 },
-  feature: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  featureTile: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  stripStep: {
+    flex: 1,
+    height: 3,
+    borderRadius: 999,
+    backgroundColor: colors.white35,
   },
-  featureText: { ...type.ui, flex: 1 },
-  footer: { paddingTop: 20 },
-  center: { alignItems: 'center', marginTop: 4 },
-  haveAccount: { alignSelf: 'center' },
-  legal: {
-    marginTop: 4,
-    textAlign: 'center',
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink3,
+  stripOn: { backgroundColor: '#FFFFFF' },
+  logo: { position: 'absolute', left: 16 },
+  notice: { position: 'absolute', left: 16, right: 16 },
+  sheet: {
+    flexGrow: 1,
+    marginTop: -28,
+    paddingTop: 28,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.ink,
   },
-  legalLink: { ...ff('body', 600), color: colors.ink2, textDecorationLine: 'underline' },
+  h1: {
+    ...ff('display', 800),
+    fontSize: 34,
+    lineHeight: 34,
+    letterSpacing: em(-0.03, 34),
+    textTransform: 'uppercase',
+    color: '#FFFFFF',
+  },
+  h1Accent: { color: colors.lime },
+  lede: {
+    marginTop: 10,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.onDarkMuted,
+  },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  cta: { gap: 10 },
+  terms: { marginTop: 12 },
 });

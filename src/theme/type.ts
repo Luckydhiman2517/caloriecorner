@@ -16,7 +16,7 @@ export const type = {
     fontSize: 30,
     lineHeight: 36,
     letterSpacing: em(-0.02, 30),
-    color: colors.forestInk,
+    color: colors.ink,
   },
   /** H2 · Schibsted 22/28 · 700 · −0.01em */
   h2: {
@@ -24,14 +24,14 @@ export const type = {
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: em(-0.01, 22),
-    color: colors.forestInk,
+    color: colors.ink,
   },
   /** H3 · Schibsted 18/24 · 700 */
   h3: {
     ...ff('display', 700),
     fontSize: 18,
     lineHeight: 24,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   /** Numeral-XL · 44/44 · 800 · −0.02em */
   numeralXL: {
@@ -47,26 +47,27 @@ export const type = {
     lineHeight: 36,
     letterSpacing: em(-0.02, 32),
   },
-  /** kcal-M · 20/24 · 800 · −0.01em */
+  /** kcal-M · 18/22 · 800 · −0.01em · Violet Deep (cards, rows) */
   kcalM: {
     ...ff('display', 800),
-    fontSize: 20,
-    lineHeight: 24,
-    letterSpacing: em(-0.01, 20),
-    color: colors.turmericDeep,
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: em(-0.01, 18),
+    color: colors.violetDeep,
   },
-  /** kcal unit · 12px 700, 2px after the number */
+  /** kcal unit · Inter 12px 600 Ink-2, one space after the number */
   kcalUnit: {
-    ...ff('display', 700),
+    ...ff('body', 600),
     fontSize: 12,
     letterSpacing: 0,
+    color: colors.ink2,
   },
   /** Label · Inter 16/20 · 600 */
   label: {
     ...ff('body', 600),
     fontSize: 16,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   /** Body · Inter 15/22 · 400 */
   body: {
@@ -80,7 +81,7 @@ export const type = {
     ...ff('body', 500),
     fontSize: 14,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   /** Small · Inter 13/18 */
   small: {
@@ -103,7 +104,7 @@ export const type = {
     lineHeight: 14,
     letterSpacing: em(0.08, 11),
     textTransform: 'uppercase',
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   /** Field label · Inter 13/18 · 600 · Ink-2 */
   fieldLabel: {
@@ -112,12 +113,12 @@ export const type = {
     lineHeight: 18,
     color: colors.ink2,
   },
-  /** Text link · Inter 14 · 600 · Turmeric Deep */
+  /** Text link · Inter 14 · 600 · Violet Deep */
   link: {
     ...ff('body', 600),
     fontSize: 14,
     lineHeight: 20,
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   /** Price · Inter 14/20 · 600 · Ink-2 */
   price: {

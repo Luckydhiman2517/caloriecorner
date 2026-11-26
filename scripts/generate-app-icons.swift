@@ -1,7 +1,7 @@
 #!/usr/bin/env swift
-// Draws the Calorie Corner app mark (Brand guidelines · 02 Logo: a Forest Ink
-// tile, a Turmeric quarter-disc and an outlined white "c") into every PNG the
-// iOS and Android projects need. Run from the repo root:
+// Draws the Calorie Corner app mark (Brand guidelines v3 · 02 Logo: a Lime
+// bitten-cookie smiley on a Violet tile) into every PNG the iOS and Android
+// projects need. Run from the repo root:
 //
 //   swift scripts/generate-app-icons.swift
 //
@@ -14,9 +14,9 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-let forestInk = CGColor(srgbRed: 0x17 / 255, green: 0x23 / 255, blue: 0x1C / 255, alpha: 1)
-let turmeric = CGColor(srgbRed: 0xE3 / 255, green: 0xA6 / 255, blue: 0x3A / 255, alpha: 1)
-let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+let violet = CGColor(srgbRed: 0x6D / 255, green: 0x4A / 255, blue: 0xFF / 255, alpha: 1)
+let lime = CGColor(srgbRed: 0xC8 / 255, green: 0xF2 / 255, blue: 0x5A / 255, alpha: 1)
+let ink = CGColor(srgbRed: 0x1C / 255, green: 0x15 / 255, blue: 0x34 / 255, alpha: 1)
 
 enum Clip {
   case square      // full-bleed: the platform applies its own mask
@@ -51,24 +51,44 @@ func render(canvas: Int, tile: Double, clip: Clip, opaque: Bool) -> CGImage {
     ctx.addEllipse(in: box)
     ctx.clip()
   }
-  ctx.setFillColor(forestInk)
+  ctx.setFillColor(violet)
   ctx.fill(box)
-  // Quarter-disc: circle cx 40 cy 40 r 17, clipped by the tile.
-  ctx.setFillColor(turmeric)
-  ctx.fillEllipse(in: CGRect(x: 23, y: 23, width: 34, height: 34))
   ctx.restoreGState()
 
-  // "c": SVG arc M21.6 14.4 A7.2 7.2 0 1 0 21.6 25.6, stroke 4.2, round caps.
-  let r = 7.2
-  let cx = 21.6 - (r * r - 5.6 * 5.6).squareRoot()
-  let c = CGMutablePath()
-  c.addArc(
-    center: CGPoint(x: cx, y: 20), radius: r,
-    startAngle: atan2(-5.6, 21.6 - cx), endAngle: atan2(5.6, 21.6 - cx),
+  // Cookie: SVG "M25.909 9.689A13 13 0 1 0 32.499 20.874A4.2 4.2 0 0 1
+  // 31.257 15.595A5.6 5.6 0 0 1 25.909 9.689Z" — a r13 disc centred on
+  // (19.5, 21) with a two-scallop bite (r4.2 at (35, 17.5), r5.6 at (31.5, 10)).
+  // SVG sweep 0 = clockwise: true here (y points down, like the SVG).
+  let cookie = CGMutablePath()
+  cookie.move(to: CGPoint(x: 25.909, y: 9.689))
+  cookie.addArc(
+    center: CGPoint(x: 19.5, y: 21), radius: 13,
+    startAngle: atan2(9.689 - 21, 25.909 - 19.5), endAngle: atan2(20.874 - 21, 32.499 - 19.5),
     clockwise: true)
-  ctx.addPath(c)
-  ctx.setStrokeColor(white)
-  ctx.setLineWidth(4.2)
+  cookie.addArc(
+    center: CGPoint(x: 35, y: 17.5), radius: 4.2,
+    startAngle: atan2(20.874 - 17.5, 32.499 - 35), endAngle: atan2(15.595 - 17.5, 31.257 - 35),
+    clockwise: false)
+  cookie.addArc(
+    center: CGPoint(x: 31.5, y: 10), radius: 5.6,
+    startAngle: atan2(15.595 - 10, 31.257 - 31.5), endAngle: atan2(9.689 - 10, 25.909 - 31.5),
+    clockwise: false)
+  cookie.closeSubpath()
+  ctx.addPath(cookie)
+  ctx.setFillColor(lime)
+  ctx.fillPath()
+
+  // Face: eyes r1.9 at (14.6, 19.6) and (21.8, 19.6); smile
+  // "M13.6 24.6 Q18.2 29 22.8 24.6", stroke 2.1, round caps.
+  ctx.setFillColor(ink)
+  ctx.fillEllipse(in: CGRect(x: 14.6 - 1.9, y: 19.6 - 1.9, width: 3.8, height: 3.8))
+  ctx.fillEllipse(in: CGRect(x: 21.8 - 1.9, y: 19.6 - 1.9, width: 3.8, height: 3.8))
+  let smile = CGMutablePath()
+  smile.move(to: CGPoint(x: 13.6, y: 24.6))
+  smile.addQuadCurve(to: CGPoint(x: 22.8, y: 24.6), control: CGPoint(x: 18.2, y: 29))
+  ctx.addPath(smile)
+  ctx.setStrokeColor(ink)
+  ctx.setLineWidth(2.1)
   ctx.setLineCap(.round)
   ctx.strokePath()
 

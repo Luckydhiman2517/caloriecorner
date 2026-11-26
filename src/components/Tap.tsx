@@ -7,7 +7,7 @@ import {
 
 type Props = Omit<PressableProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
-  /** Background while pressed (dark buttons lift to #24342B). */
+  /** Background while pressed (dark buttons lift to #5530E0). */
   pressedBackground?: string;
   /** Scale on press — the guideline is .97 for everything tappable. */
   pressScale?: number;

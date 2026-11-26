@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Adaptive icon background: the Forest Ink tile with its Turmeric quarter-disc.
-  Viewport units: the brand mark's 40-unit tile sits at 10..50 of 60, so it
+  Adaptive icon background: the Violet tile of the brand mark (v3).
+  Viewport units: the mark's 40-unit tile sits at 10..50 of 60, so it
   fills the 72 dp area Android masks (circle, squircle, rounded square).
   Keep in sync with scripts/generate-app-icons.swift.
 -->
@@ -11,9 +11,6 @@
     android:viewportWidth="60"
     android:viewportHeight="60">
     <path
-        android:fillColor="#17231C"
+        android:fillColor="#6D4AFF"
         android:pathData="M0,0h60v60h-60z" />
-    <path
-        android:fillColor="#E3A63A"
-        android:pathData="M33,50a17,17 0,1 0,34 0a17,17 0,1 0,-34 0z" />
 </vector>

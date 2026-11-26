@@ -1,80 +1,76 @@
 /**
  * Calorie Corner colour tokens — copied exactly from the brand guidelines
- * (Brand guidelines · 03 Colour). Names match the guideline names.
+ * v3 (Brand guidelines · 03 Colour). Names match the guideline names.
+ *
+ * Two hard rules: Lime lives on Ink (or as a fill behind Ink text; on light
+ * use Violet), and Chili is for form errors only — never calories, targets
+ * or payment.
  */
 export const colors = {
   // Core
-  paper: '#F6F3EC', // App background
-  surface: '#FFFFFF', // Cards, inputs, sheets
-  stone: '#EFEBE1', // Segmented track, icon tiles, Stone pills
-  line: '#E6E1D5', // Card borders and dividers only
-  lineStrong: '#8E8676', // Input, chip-off and secondary borders; radio rings
-  forestInk: '#17231C', // Primary text, primary buttons, dark cards
-  forestInkPressed: '#24342B', // Dark buttons lift to this when pressed
-  ink2: '#46524B', // Secondary text and prices
-  ink3: '#5F6A63', // Meta text — the lightest grey allowed
+  paper: '#F7F5FF', // App background
+  surface: '#FFFFFF', // Cards, sheets, bottom bars
+  lilac: '#EEEAFD', // Tracks, icon tiles, skeletons, ring track
+  line: '#E4DFF5', // Hairlines, card borders (decorative only)
+  lineStrong: '#8A82A6', // Input borders, radio rings
+  ink: '#1C1534', // Text, dark surfaces, selected radio
+  ink2: '#4A4463', // Secondary text, prices
+  ink3: '#625C7C', // Meta text — the lightest grey allowed
 
   // Brand
-  turmeric: '#E3A63A', // Accent CTAs, progress, selected chips, kcal on dark
-  turmericDeep: '#8A5200', // kcal on light, eyebrows, links on light
-  kcalCream: '#FCEFD6', // kcal tiles, info banners
-  wordmarkTurmeric: '#D4951F', // Logo on light grounds only. Never text or UI
+  violet: '#6D4AFF', // Buttons, arcs, active tab, "corner"
+  violetDeep: '#5530E0', // kcal on light, links, eyebrows; Violet pressed
+  violetMist: '#EFEAFF', // kcal tiles, target cards
+  lime: '#C8F25A', // Accent on Ink, or a fill behind Ink text
+  limeSoft: '#E9F9B8', // USP chips
+  limeInk: '#2F4500', // Text on Lime Soft
 
-  // Nutrition
-  proteinBlue: '#2B5797', // Protein numbers, focus ring
-  proteinMist: '#E3ECF8', // Protein tile background
-  proteinOnDark: '#7FA6E0',
+  // Data
+  proteinBlue: '#2B5797', // Protein data, focus ring
+  proteinMist: '#E3ECF8', // Protein tiles
+  carbs: '#E0A100', // Carbs dot and bar only — never text
 
-  // Charts
-  chartOnTarget: '#B57B16',
-  chartOver: '#B3261E',
+  // Status
+  leaf: '#1E7B3C', // Success, saved, veg
+  leafMist: '#E3F1E7', // Success banners
+  chili: '#B3261E', // Form errors only
+  chiliMist: '#FBE6E4', // Error field fill
 
-  // Diet & status
-  leaf: '#1E7B3C', // Veg mark, success, Fits your goal
-  leafMist: '#E3F1E7', // Fit badge, success banner, diet chip on
-  chili: '#B3261E', // Non-veg mark, errors, over-limit
-  chiliMist: '#FBE6E4', // Warning and error banners
+  // On Ink
+  onDarkMuted: '#C5BFDD', // Secondary text on Ink
 
-  // On Forest Ink
-  onDarkMuted: '#B9C2BC', // Secondary text on Forest Ink
-
-  // Image placeholders ("[dish photo]", "[logo]")
-  placeholderWarm: '#EFE6D2',
-  placeholderGreen: '#E8EDE4',
-  placeholderIcon: '#8C7A57',
-  placeholderText: '#6E5F42',
-
-  // Map illustration
-  mapBlock: '#D6E3CF',
-  mapBlockLight: '#E1E7DC',
-  mapLine: '#CFC8B8',
-
-  // Dark-theme tokens (from the guidelines; screens are drawn light)
-  dark: {
-    bg: '#0F1713',
-    surface: '#17231C',
-    raised: '#1F2D25',
-    line: '#2E3D34',
-    text: '#F6F3EC',
-    text2: '#B9C2BC',
-    text3: '#8E9A93',
-    kcal: '#E3A63A',
-    protein: '#7FA6E0',
-    leaf: '#5FBF7A',
-    chili: '#F08A80',
+  // Diet colours (07.2): text colour, tile fill, 14/16px mark colour
+  diet: {
+    veg: { fg: '#1E7B3C', bg: '#E2F3E6', mark: '#1E7B3C' },
+    egg: { fg: '#7A5000', bg: '#FFF1C2', mark: '#B07D00' },
+    nonveg: { fg: '#A3361F', bg: '#FCE3DA', mark: '#A3361F' },
+    vegan: { fg: '#0E7466', bg: '#D8F3EC', mark: '#0E7466' },
+    jain: { fg: '#A51D6A', bg: '#FBE3F0', mark: '#A51D6A' },
   },
 
+  // Map illustration (Delivery location, Confirm address)
+  mapGround: '#ECE9F7',
+  mapBlock: '#D6E3CF',
+  mapBlockLight: '#E3DFF2',
+
   // Translucent values used in the designs
+  white35: 'rgba(255,255,255,0.35)',
+  white28: 'rgba(255,255,255,0.28)',
   white14: 'rgba(255,255,255,0.14)',
   white12: 'rgba(255,255,255,0.12)',
   white08: 'rgba(255,255,255,0.08)',
-  scrim: 'rgba(23,35,28,0.45)',
+  /** "This order" share of the day ring and bars: Violet 40%. */
+  violet40: 'rgba(109,74,255,0.4)',
+  /** Divider inside Violet Mist cards. */
+  violetLine: 'rgba(85,48,224,0.16)',
+  scrim: 'rgba(28,21,52,0.45)',
 } as const;
 
 /** Elevation levels (08 · Interaction → Elevation). */
 export const shadows = {
-  e1: '0 1px 2px rgba(23,35,28,0.12)',
-  e2: '0 8px 24px rgba(23,35,28,0.18)',
+  e1: '0 1px 2px rgba(28,21,52,0.12)',
+  e2: '0 8px 24px rgba(28,21,52,0.18)',
 } as const;
 
 export type ColorName = keyof typeof colors;
+export type Diet = keyof typeof colors.diet;

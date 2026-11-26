@@ -21,6 +21,7 @@ import {
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
+import { HANDLE } from './parts';
 
 /**
  * "Apply coupon" bottom sheet (static UI: the codes live in state/cart).
@@ -85,7 +86,7 @@ export function CouponSheet({
               onPress={close}
               style={styles.close}
             >
-              <Icon name="x" size={22} color={colors.forestInk} />
+              <Icon name="x" size={22} color={colors.ink} />
             </Tap>
           </View>
 
@@ -114,7 +115,7 @@ export function CouponSheet({
               onPress={() => apply(code)}
               accessibilityLabel="Apply code"
               style={styles.applyBtn}
-              pressedBackground={colors.forestInkPressed}
+              pressedBackground={colors.violetDeep}
             >
               <Text style={styles.applyText}>Apply</Text>
             </Tap>
@@ -219,7 +220,7 @@ const styles = StyleSheet.create({
     height: 4,
     alignSelf: 'center',
     borderRadius: 999,
-    backgroundColor: colors.mapLine,
+    backgroundColor: HANDLE,
   },
   head: {
     marginTop: 8,
@@ -246,7 +247,7 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 20,
     borderRadius: 14,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.violet,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -271,14 +272,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: colors.kcalCream,
+    backgroundColor: colors.violetMist,
   },
   codeText: {
     ...ff('mono', 600),
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: em(0.06, 12),
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   cTitle: { ...ff('body', 600), marginTop: 8, fontSize: 15, lineHeight: 20 },
   cDetail: { marginTop: 2, fontSize: 13, lineHeight: 18, color: colors.ink2 },
@@ -287,7 +288,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontSize: 12,
     lineHeight: 16,
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   cSave: {
     ...ff('body', 600),
@@ -304,6 +305,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  cApply: { ...ff('body', 700), fontSize: 14, color: colors.turmericDeep },
+  cApply: { ...ff('body', 700), fontSize: 14, color: colors.violetDeep },
   cApplied: { ...ff('body', 700), fontSize: 14, color: colors.leaf },
 });

@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { Divider, Icon, Screen, ScreenHeader, Tap, Text } from '../../components';
-import { useNav, type RouteName } from '../../navigation/types';
+import { navigateTo, useNav, type RouteName } from '../../navigation/types';
 import { colors } from '../../theme/colors';
 import { type } from '../../theme/type';
 
@@ -13,14 +13,13 @@ const FLOWS: { title: string; screens: [string, RouteName][] }[] = [
     title: '1 · Onboarding & sign-in flow',
     screens: [
       ['1.1 Welcome', 'Welcome'],
-      ['1.2 Log in or sign up', 'Login'],
-      ['1.3 Email sign-in', 'EmailSignIn'],
-      ['1.4 Verify code · phone', 'VerifyPhone'],
-      ['1.5 Verify code · email', 'VerifyEmail'],
-      ['1.6 Delivery location', 'Location'],
-      ['1.7 Confirm address', 'LocationConfirm'],
-      ['1.8 Pick your goal', 'PickGoal'],
-      ['1.9 States · sign-in', 'SignInStates'],
+      ['1.2 Log in', 'Login'],
+      ['1.3 Verify code', 'VerifyPhone'],
+      ['1.4 Delivery location', 'Location'],
+      ['1.5 Confirm address', 'LocationConfirm'],
+      ['1.6 Pick your goal', 'PickGoal'],
+      ['1.7 Diet & allergies', 'Diet'],
+      ['1.8 States · sign-in', 'SignInStates'],
     ],
   },
   {
@@ -29,7 +28,7 @@ const FLOWS: { title: string; screens: [string, RouteName][] }[] = [
       ['2.1 Home · Meals', 'Home'],
       ['2.2 Home · Groceries', 'HomeGroceries'],
       ['2.3 Search & listing', 'Listing'],
-      ['2.4 Kitchen menu', 'Kitchen'],
+      ['2.4 Meals menu', 'Menu'],
       ['2.5 Meal detail', 'Meal'],
       ['2.6 Grocery product detail', 'Item'],
       ['2.7 States · product', 'ProductStates'],
@@ -48,9 +47,13 @@ const FLOWS: { title: string; screens: [string, RouteName][] }[] = [
     title: '4 · Account flow',
     screens: [
       ['4.1 Account', 'Account'],
+      ['4.1a Edit profile', 'EditProfile'],
+      ['4.1b Change number', 'ChangeNumber'],
       ['4.2 Complete profile', 'CompleteProfile'],
       ['4.3 Goal settings', 'Goal'],
-      ['4.4 Orders', 'Orders'],
+      ['4.4 Daily calories', 'Calories'],
+      ['4.5 Orders', 'Orders'],
+      ['4.6 Saved addresses', 'SavedAddresses'],
     ],
   },
 ];
@@ -66,7 +69,7 @@ export default function ScreensIndexScreen() {
             {flow.screens.map(([label, route], i) => (
               <View key={route}>
                 {i > 0 ? <Divider inset={16} /> : null}
-                <Tap pressScale={0.99} onPress={() => nav.navigate(route)} style={styles.row}>
+                <Tap pressScale={0.99} onPress={() => navigateTo(nav, route)} style={styles.row}>
                   <Text style={[type.ui, styles.rowText]}>{label}</Text>
                   <Icon name="chevronRight" size={20} color={colors.ink3} />
                 </Tap>

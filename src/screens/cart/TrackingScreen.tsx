@@ -6,7 +6,6 @@ import {
   Button,
   Icon,
   IconCircleButton,
-  Kcal,
   Screen,
   ScreenHeader,
   Span,
@@ -15,25 +14,17 @@ import {
   type IconName,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import {
-  DAY_EATEN,
-  DAY_TARGET,
-  groupDigits,
-  inr,
-  orderSummary,
-  plural,
-  useCart,
-} from '../../state/cart';
+import { inr, plural, useCart } from '../../state/cart';
 import { colors, shadows } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
 import {
-  SuccessPill,
-  Legend,
+  DaySummary,
   OrderItemRow,
   Pill,
   SectionTitle,
-  SplitBar,
+  SuccessPill,
+  mealsSummary,
   ui,
   useOrderLines,
 } from './parts';
@@ -42,39 +33,19 @@ type StepState = 'done' | 'current' | 'next';
 
 const STEPS: {
   title: string;
-  sub: string;
   time: string;
   icon: IconName;
   state: StepState;
 }[] = [
-  {
-    title: 'Order confirmed',
-    sub: '2 kitchens + grocery accepted',
-    time: '7:42 PM',
-    icon: 'check',
-    state: 'done',
-  },
-  {
-    title: 'Being prepared',
-    sub: '2 kitchens cooking · grocery packed',
-    time: 'Now',
-    icon: 'flame',
-    state: 'current',
-  },
+  { title: 'Order confirmed', time: '7:42 PM', icon: 'check', state: 'done' },
+  { title: 'Being prepared', time: 'Now', icon: 'flame', state: 'current' },
   {
     title: 'Out for delivery',
-    sub: 'Ravi picks up all 3 items',
     time: '~7:56 PM',
     icon: 'scooter',
     state: 'next',
   },
-  {
-    title: 'Delivered',
-    sub: 'Home · Flat 402, HSR Layout',
-    time: '~8:04 PM',
-    icon: 'home',
-    state: 'next',
-  },
+  { title: 'Delivered', time: '~8:04 PM', icon: 'home', state: 'next' },
 ];
 
 /** Free-cancellation window left when the board was drawn (0:48). */
@@ -85,28 +56,11 @@ export default function TrackingScreen() {
   const nav = useNav();
   const cart = useCart();
   const orderLines = useOrderLines();
-  const kitchens = plural(cart.kitchens, 'kitchen', 'kitchens');
-  const grocery = cart.groceryUnits ? 'grocery' : '';
-  // Step sub-lines follow what was ordered.
-  const steps = STEPS.map((st, i) => {
-    const subs = [
-      [cart.kitchens ? kitchens : '', grocery].filter(Boolean).join(' + ') +
-        ' accepted',
-      [cart.kitchens ? `${kitchens} cooking` : '', grocery ? 'grocery packed' : '']
-        .filter(Boolean)
-        .join(' · '),
-      `Ravi picks up all ${plural(cart.items, 'item', 'items')}`,
-    ];
-    return i < subs.length ? { ...st, sub: subs[i] } : st;
-  });
-  const over = cart.dayLeft < 0;
-  const leftLabel = over
-    ? `${groupDigits(-cart.dayLeft)} over`
-    : `${groupDigits(cart.dayLeft)} left`;
   const [secs, setSecs] = useState(CANCEL_SECONDS);
 
   useEffect(() => {
-    const t = secs > 0 ? setTimeout(() => setSecs(v => v - 1), 1000) : undefined;
+    const t =
+      secs > 0 ? setTimeout(() => setSecs(v => v - 1), 1000) : undefined;
     return () => {
       if (t) {
         clearTimeout(t);
@@ -114,7 +68,10 @@ export default function TrackingScreen() {
     };
   }, [secs]);
 
-  const countdown = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const countdown = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(
+    2,
+    '0',
+  )}`;
 
   return (
     <Screen
@@ -129,7 +86,9 @@ export default function TrackingScreen() {
           }
         >
           <Text style={type.h3}>Order #CC2481</Text>
-          <Text style={[type.small, ui.tabular]}>Placed 7:42 PM · {plural(cart.items, 'item', 'items')}</Text>
+          <Text style={[type.small, ui.tabular]}>
+            Placed 7:42 PM · {plural(cart.items, 'item', 'items')}
+          </Text>
         </ScreenHeader>
       }
       contentStyle={styles.main}
@@ -150,7 +109,10 @@ export default function TrackingScreen() {
           Arriving in 22 min
         </Text>
         <Text style={[type.body, styles.mt4]}>Being prepared · by 8:04 PM</Text>
-        <SuccessPill label={`Paid ${inr(cart.toPay)} via UPI`} style={styles.mt12} />
+        <SuccessPill
+          label={`Paid ${inr(cart.toPay)} via UPI`}
+          style={styles.mt12}
+        />
         <Tap style={styles.cancel}>
           <Text style={styles.cancelText} accessibilityLiveRegion="polite">
             Cancel order ·{' '}
@@ -158,7 +120,7 @@ export default function TrackingScreen() {
           </Text>
         </Tap>
         <Text style={[ui.meta12, styles.mt6]}>
-          Free cancellation for 60 sec after ordering
+          Free cancellation for 60 sec
         </Text>
       </View>
 
@@ -166,7 +128,7 @@ export default function TrackingScreen() {
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel="Map: rider is reaching the kitchen, route to Home in HSR Layout"
+        accessibilityLabel="Map: rider is picking up your order, route to Home in HSR Layout"
         style={styles.map}
       >
         <Svg
@@ -175,7 +137,14 @@ export default function TrackingScreen() {
           viewBox="0 0 348 198"
           preserveAspectRatio="xMidYMid slice"
         >
-          <Rect x={170} y={128} width={64} height={30} rx={6} fill={colors.leafMist} />
+          <Rect
+            x={170}
+            y={128}
+            width={64}
+            height={30}
+            rx={6}
+            fill={colors.leafMist}
+          />
           <Path
             d="M0 40H348M0 110H348M0 170H348"
             stroke="#FFFFFF"
@@ -196,7 +165,7 @@ export default function TrackingScreen() {
           />
           <Path
             d="M60 40V110H250V160H296"
-            stroke={colors.forestInk}
+            stroke={colors.ink}
             strokeWidth={4}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -207,31 +176,31 @@ export default function TrackingScreen() {
             cy={40}
             r={7}
             fill="#FFFFFF"
-            stroke={colors.forestInk}
+            stroke={colors.ink}
             strokeWidth={3}
           />
-          <Circle cx={60} cy={78} r={16} fill={colors.turmeric} opacity={0.28} />
+          <Circle cx={60} cy={78} r={16} fill={colors.violet} opacity={0.2} />
           <Circle
             cx={60}
             cy={78}
             r={9}
-            fill={colors.turmeric}
+            fill={colors.violet}
             stroke="#FFFFFF"
             strokeWidth={3}
           />
           <G transform="translate(284 132)">
             <Path
               d="M12 28s-10-8.5-10-16a10 10 0 0 1 20 0c0 7.5-10 16-10 16z"
-              fill={colors.forestInk}
+              fill={colors.ink}
             />
             <Circle cx={12} cy={12} r={4} fill="#FFFFFF" />
           </G>
         </Svg>
         <Pill
-          label="Rider reaching kitchen · 3 min"
+          label="Rider picking up your order · 3 min"
           bg={colors.surface}
-          fg={colors.forestInk}
-          dot={colors.turmeric}
+          fg={colors.ink}
+          dot={colors.violet}
           style={styles.mapPill}
         />
       </View>
@@ -239,8 +208,8 @@ export default function TrackingScreen() {
       {/* Status + rider */}
       <View style={styles.statusGroup}>
         <View style={[ui.card, ui.cardPad]} accessibilityLabel="Order status">
-          {steps.map((st, i) => {
-            const last = i === steps.length - 1;
+          {STEPS.map((st, i) => {
+            const last = i === STEPS.length - 1;
             const look = STEP_LOOK[st.state];
             return (
               <View key={st.title} style={styles.step}>
@@ -254,14 +223,15 @@ export default function TrackingScreen() {
                     />
                   </View>
                   {last ? null : (
-                    <View style={[styles.railLine, { backgroundColor: look.line }]} />
+                    <View
+                      style={[styles.railLine, { backgroundColor: look.line }]}
+                    />
                   )}
                 </View>
                 <View style={[styles.stepBody, last ? null : styles.pb14]}>
-                  <View style={styles.shrink}>
-                    <Text style={[styles.stepTitle, look.title]}>{st.title}</Text>
-                    <Text style={ui.meta13}>{st.sub}</Text>
-                  </View>
+                  <Text style={[styles.stepTitle, styles.shrink, look.title]}>
+                    {st.title}
+                  </Text>
                   <Text style={[styles.stepTime, look.time]}>{st.time}</Text>
                 </View>
               </View>
@@ -277,63 +247,23 @@ export default function TrackingScreen() {
           >
             <Text style={styles.avatarText}>RS</Text>
           </View>
-          <View style={ui.flex}>
-            <Text style={styles.riderName}>Ravi S. is your rider</Text>
-            <Text style={ui.meta13}>Carries an insulated tote</Text>
-          </View>
+          <Text style={[styles.riderName, ui.flex]}>Ravi S. is your rider</Text>
           <Tap accessibilityLabel="Call rider" style={styles.call}>
             <Icon name="call" size={20} color={colors.leaf} />
           </Tap>
         </View>
       </View>
 
-      {/* Today's calories */}
-      <View style={styles.cal}>
-        <Text style={[type.eyebrow, styles.calEyebrow]} accessibilityRole="header">
-          Today’s calories
-        </Text>
-        <View style={styles.mt10}>
-          <Kcal value={groupDigits(cart.mealKcal)} size="L" color={colors.turmeric} unitStyle={styles.calUnit} />
-          <Text style={styles.calSub}>in meals, logged when delivered</Text>
-        </View>
-        <SplitBar
-          height={10}
-          eaten={colors.onDarkMuted}
-          order={colors.turmeric}
-          rest={colors.white14}
-          eatenPart={DAY_EATEN / DAY_TARGET}
-          orderPart={cart.mealKcal / DAY_TARGET}
-          accessibilityLabel={`${groupDigits(DAY_EATEN)} kcal eaten, ${groupDigits(cart.mealKcal)} kcal from this order, ${leftLabel} of ${groupDigits(DAY_TARGET)}`}
-        />
-        <Legend
-          color={colors.onDarkMuted}
-          eaten={colors.onDarkMuted}
-          order={colors.turmeric}
-          rest={colors.white14}
-          restBorder={colors.onDarkMuted}
-          labels={[
-            `${groupDigits(DAY_EATEN)} eaten`,
-            `${groupDigits(cart.mealKcal)} this order`,
-            leftLabel,
-          ]}
-        />
-        <View style={styles.calFoot}>
-          <Text style={styles.calLeft}>
-            {over ? `${groupDigits(-cart.dayLeft)} kcal over today’s target` : `${groupDigits(cart.dayLeft)} kcal left today`}
-          </Text>
-          <Text style={styles.calOf}>
-            {groupDigits(DAY_EATEN + cart.mealKcal)} of {groupDigits(DAY_TARGET)}
-          </Text>
-        </View>
-      </View>
+      {/* Today's calories (07.4 day ring, on Ink) */}
+      <DaySummary title="Today’s calories" tone="dark" />
 
       {/* Your items */}
       <View>
-        <SectionTitle title="Your items" meta={orderSummary(cart)} />
+        <SectionTitle title="Your items" meta={mealsSummary(cart)} />
         <View style={ui.card}>
           {orderLines.map((l, i) => (
             <OrderItemRow
-              key={l.name}
+              key={l.key}
               line={l}
               style={[styles.itemRow, i === 0 ? null : ui.rowTop]}
             />
@@ -350,21 +280,21 @@ const STEP_LOOK = {
     dotFg: '#FFFFFF',
     line: colors.leaf,
     ...StyleSheet.create({
-      title: { color: colors.forestInk },
+      title: { color: colors.ink },
       time: { color: colors.ink2, fontVariant: ['tabular-nums'] },
     }),
   },
   current: {
-    dotBg: colors.turmeric,
-    dotFg: colors.forestInk,
+    dotBg: colors.violet,
+    dotFg: '#FFFFFF',
     line: colors.line,
     ...StyleSheet.create({
-      title: { ...ff('body', 700), color: colors.forestInk },
-      time: { ...ff('body', 700), color: colors.turmericDeep },
+      title: { ...ff('body', 700), color: colors.ink },
+      time: { ...ff('body', 700), color: colors.violetDeep },
     }),
   },
   next: {
-    dotBg: colors.stone,
+    dotBg: colors.lilac,
     dotFg: colors.ink3,
     line: colors.line,
     ...StyleSheet.create({
@@ -378,7 +308,6 @@ const styles = StyleSheet.create({
   main: { paddingTop: 12, paddingHorizontal: 20, gap: 28 },
   mt4: { marginTop: 4 },
   mt6: { marginTop: 6 },
-  mt10: { marginTop: 10 },
   mt12: { marginTop: 12 },
   pb14: { paddingBottom: 14 },
   shrink: { flexShrink: 1 },
@@ -395,13 +324,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  cancelText: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.chili },
+  cancelText: {
+    ...ff('body', 600),
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.ink,
+  },
 
   map: {
     height: 200,
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
     borderWidth: 1,
     borderColor: colors.line,
   },
@@ -428,6 +362,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 8,
+    paddingTop: 6,
   },
   stepTitle: { ...ff('body', 600), fontSize: 15, lineHeight: 20 },
   stepTime: { fontSize: 13, lineHeight: 20 },
@@ -443,11 +378,11 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...ff('body', 700), fontSize: 14, color: colors.forestInk },
+  avatarText: { ...ff('body', 700), fontSize: 14, color: colors.ink },
   riderName: { ...ff('body', 600), fontSize: 15, lineHeight: 20 },
   call: {
     width: 44,
@@ -456,25 +391,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.leafMist,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-
-  cal: { backgroundColor: colors.forestInk, borderRadius: 18, padding: 18 },
-  calEyebrow: { color: colors.turmeric },
-  calUnit: { fontSize: 12 },
-  calSub: { fontSize: 14, lineHeight: 20, color: colors.onDarkMuted },
-  calFoot: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 14,
-  },
-  calLeft: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: '#FFFFFF' },
-  calOf: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.onDarkMuted,
-    fontVariant: ['tabular-nums'],
   },
 
   itemRow: { paddingVertical: 12, paddingHorizontal: 16 },

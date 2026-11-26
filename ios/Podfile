@@ -8,14 +8,19 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
+# React Native Firebase 27 ships the Firebase Apple SDK through Swift Package Manager and needs
+# dynamically linked frameworks (https://rnfirebase.io). Do not switch this to :static.
+use_frameworks! :linkage => :dynamic
 
 target 'CalorieCorner' do
   config = use_native_modules!
+
+  # Firebase phone sign-in without a browser page. When reCAPTCHA Enterprise SMS defense is
+  # set to "Enforce" for phone auth (Firebase console → Authentication → Settings → reCAPTCHA),
+  # FirebaseAuth asks this SDK for an invisible reCAPTCHA token (it looks up
+  # RecaptchaEnterprise.RCARecaptcha at runtime) instead of opening the web reCAPTCHA page,
+  # on real iPhones and the simulator alike. With enforcement off it is not used.
+  pod 'RecaptchaEnterprise', '18.9.1'
 
   use_react_native!(
     :path => config[:reactNativePath],

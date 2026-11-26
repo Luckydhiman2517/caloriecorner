@@ -19,9 +19,9 @@ type ButtonProps = {
   children?: ReactNode;
   onPress?: () => void;
   /**
-   * primary   · 52 r14 Forest Ink, white 16px 600
-   * secondary · 52 r14 white, 1px Line Strong, Forest Ink 16px 600
-   * accent    · 44 pill Turmeric, Forest Ink 15px 700 (on dark bars only)
+   * primary   · 52 r14 Violet, white 16px 600 (pressed: Violet Deep)
+   * secondary · 52 r14 white, 1px Line Strong, Ink 16px 600
+   * accent    · 44 pill Lime, Ink 15px 700 (on Ink only)
    */
   variant?: 'primary' | 'secondary' | 'accent';
   disabled?: boolean;
@@ -53,7 +53,7 @@ export function Button({
       disabled={disabled}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-      pressedBackground={variant === 'primary' ? colors.forestInkPressed : undefined}
+      pressedBackground={variant === 'primary' ? colors.violetDeep : undefined}
       style={[styles.base, v.box, style]}
     >
       {loading ? <Spinner /> : left}
@@ -66,16 +66,16 @@ export function Button({
   );
 }
 
-/** 20px spinner · white ring, Turmeric arc (loading state). */
-export function Spinner({ color = colors.turmeric }: { color?: string }) {
+/** 20px spinner · white arc (loading state on a Violet button). */
+export function Spinner({ color = '#FFFFFF' }: { color?: string }) {
   return <ActivityIndicator size="small" color={color} />;
 }
 
-/** Text link · 14px 600 Turmeric Deep, 44px hit. */
+/** Text link · 14px 600 Violet Deep, 44px hit. */
 export function TextLink({
   label,
   onPress,
-  color = colors.turmericDeep,
+  color = colors.violetDeep,
   style,
   textStyle,
   right,
@@ -122,14 +122,14 @@ export function IconCircleButton({
       accessibilityLabel={accessibilityLabel}
       style={[styles.circle, style]}
     >
-      <Icon name={icon} size={size} color={colors.forestInk} />
+      <Icon name={icon} size={size} color={colors.ink} />
     </Tap>
   );
 }
 
 const VARIANTS = {
   primary: StyleSheet.create({
-    box: { height: 52, borderRadius: 14, backgroundColor: colors.forestInk },
+    box: { height: 52, borderRadius: 14, backgroundColor: colors.violet },
     text: { ...ff('body', 600), fontSize: 16, color: '#FFFFFF' },
   }),
   secondary: StyleSheet.create({
@@ -140,16 +140,16 @@ const VARIANTS = {
       borderWidth: 1,
       borderColor: colors.lineStrong,
     },
-    text: { ...ff('body', 600), fontSize: 16, color: colors.forestInk },
+    text: { ...ff('body', 600), fontSize: 16, color: colors.ink },
   }),
   accent: StyleSheet.create({
     box: {
       height: 44,
       borderRadius: 999,
       paddingHorizontal: 20,
-      backgroundColor: colors.turmeric,
+      backgroundColor: colors.lime,
     },
-    text: { ...ff('body', 700), fontSize: 15, color: colors.forestInk },
+    text: { ...ff('body', 700), fontSize: 15, color: colors.ink },
   }),
 };
 

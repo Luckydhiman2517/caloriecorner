@@ -19,6 +19,8 @@ describe('cart totals', () => {
     expect(t.mealKcal).toBe(680);
     expect(t.dayPct).toBe(43);
     expect(t.dayLeft).toBe(340);
+    expect(t.dayTotal).toBe(1260);
+    expect(t.dayTotalPct).toBe(79);
     expect(t.protein).toBe(52);
     expect(t.proteinPct).toBe(43);
     expect(t.kitchens).toBe(2);
@@ -42,7 +44,8 @@ describe('cart totals', () => {
     expect(t.itemTotal).toBe(588);
     expect(t.toPay).toBe(652);
     expect(t.mealKcal).toBe(590);
-    expect(t.protein).toBe(50);
+    // Light paneer bowl: 24 g protein (Product-Meal, Cart "−4 g protein").
+    expect(t.protein).toBe(48);
   });
 
   it('applies coupons', () => {
@@ -88,6 +91,17 @@ describe('cart totals', () => {
     expect(t.items).toBe(0);
     expect(t.toPay).toBe(0);
     expect(orderSummary(t)).toBe('Nothing added yet');
+  });
+});
+
+describe('day target', () => {
+  it('follows a custom calorie target', () => {
+    const t = computeTotals(BASE, {}, null, 1500);
+    expect(t.dayTarget).toBe(1500);
+    expect(t.proteinTarget).toBe(113);
+    expect(t.dayLeft).toBe(1500 - 580 - 680);
+    expect(t.dayPct).toBe(45);
+    expect(t.proteinPct).toBe(46);
   });
 });
 

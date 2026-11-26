@@ -2,14 +2,16 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors } from '../theme/colors';
 import { ff } from '../theme/fonts';
+import { Icon } from './Icon';
 import { Tap } from './Tap';
 import { Text } from './Text';
 
 /**
- * Chip · 36px visual inside a 44px hit (07.5).
- * off    · white + 1px Line Strong, Forest Ink 14px 500
- * on     · Forest Ink, white text
- * kcal   · kcal filter on: Turmeric with Forest Ink text
+ * Chip · 36px visual inside a 44px hit (07.5, 07.7).
+ * off    · white + 1px Line Strong, Ink 13px 600
+ * on     · Ink, white text
+ * kcal   · selected kcal shelf / allergy: Lime with Ink text and a
+ *          16px check before the label
  */
 export function Chip({
   label,
@@ -40,11 +42,14 @@ export function Chip({
         style={[
           styles.chip,
           s.box,
-          left ? styles.withLeft : null,
+          left || state === 'kcal' ? styles.withLeft : null,
           right ? styles.withRight : null,
         ]}
       >
-        {left}
+        {left ??
+          (state === 'kcal' ? (
+            <Icon name="check" size={16} strokeWidth={2} color={colors.ink} />
+          ) : null)}
         <Text style={[styles.text, s.text]} numberOfLines={1}>
           {label}
         </Text>
@@ -61,15 +66,15 @@ const STATES = {
       borderWidth: 1,
       borderColor: colors.lineStrong,
     },
-    text: { color: colors.forestInk },
+    text: { color: colors.ink },
   }),
   on: StyleSheet.create({
-    box: { backgroundColor: colors.forestInk, borderWidth: 1, borderColor: colors.forestInk },
+    box: { backgroundColor: colors.ink, borderWidth: 1, borderColor: colors.ink },
     text: { color: '#FFFFFF' },
   }),
   kcal: StyleSheet.create({
-    box: { backgroundColor: colors.turmeric, borderWidth: 1, borderColor: colors.turmeric },
-    text: { color: colors.forestInk },
+    box: { backgroundColor: colors.lime, borderWidth: 1, borderColor: colors.lime },
+    text: { color: colors.ink },
   }),
 };
 
@@ -81,9 +86,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   withLeft: { paddingLeft: 12 },
   withRight: { paddingRight: 10 },
-  text: { ...ff('body', 500), fontSize: 14, lineHeight: 20 },
+  text: { ...ff('body', 600), fontSize: 13, lineHeight: 18 },
 });

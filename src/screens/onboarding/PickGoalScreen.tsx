@@ -9,17 +9,20 @@ import {
   RadioRow,
   Screen,
   ScreenHeader,
-  Tap,
   Text,
   TextLink,
   type IconName,
 } from '../../components';
+import { errorMessage } from '../../api/errors';
+import type { Goal } from '../../api/types';
+import { useAuth } from '../../auth/AuthProvider';
 import { useNav } from '../../navigation/types';
+import { groupDigits } from '../../state/cart';
+import { useGoal } from '../../state/goal';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
-
-type Goal = 'lose' | 'gain' | 'muscle' | 'maintain' | 'healthier';
+import { FormError } from './FormError';
 
 const GOALS: { value: Goal; title: string; subtitle: string; icon: IconName }[] = [
   {
@@ -31,7 +34,7 @@ const GOALS: { value: Goal; title: string; subtitle: string; icon: IconName }[] 
   {
     value: 'gain',
     title: 'Gain weight',
-    subtitle: 'Calorie surplus, wholesome & dense',
+    subtitle: 'Calorie surplus, dense meals',
     icon: 'trendingUp',
   },
   {
@@ -54,51 +57,76 @@ const GOALS: { value: Goal; title: string; subtitle: string; icon: IconName }[] 
   },
 ];
 
-const DIETS = ['Veg', 'Egg', 'Non-veg', 'Vegan', 'Jain'] as const;
-type Diet = (typeof DIETS)[number];
-
 /** 1.8 Pick your goal — design file: Onboard-Goal.dc.html */
 export default function PickGoalScreen() {
   const nav = useNav();
-  const [goal, setGoal] = useState<Goal>('lose');
-  const [diets, setDiets] = useState<Record<Diet, boolean>>({
-    Veg: true,
-    Egg: true,
-    'Non-veg': false,
-    Vegan: false,
-    Jain: false,
-  });
-  const enterApp = () => nav.reset({ index: 0, routes: [{ name: 'Home' }] });
+  const { target } = useGoal();
+  const { status, me, saveProfile } = useAuth();
+  const [goal, setGoal] = useState<Goal>(me?.profile.goal ?? 'lose');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toDiet = () => nav.navigate('Diet');
+
+  /** Continue: save the goal (PATCH /users/me), then step 3. Skip saves nothing. */
+  const saveAndContinue = async () => {
+    if (status !== 'signedIn') {
+      toDiet(); // design preview, nobody signed in
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await saveProfile({ goal });
+      toDiet();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Screen
-      header={<ScreenHeader />}
+      // A resumed onboarding starts here, with nothing to go back to: keep
+      // the header's height without the back button.
+      header={
+        nav.canGoBack() ? (
+          <ScreenHeader />
+        ) : (
+          <ScreenHeader back={false} right={<View style={styles.noBack} />} />
+        )
+      }
       footer={
         <BottomBar border={false} background={colors.paper} style={styles.footer}>
-          <Button label="Show my food" onPress={enterApp} />
+          {error ? <FormError message={error} style={styles.error} /> : null}
+          <Button
+            label="Continue"
+            loading={saving}
+            loadingLabel="Saving…"
+            onPress={saveAndContinue}
+          />
           <View style={styles.center}>
-            <TextLink label="Skip for now" onPress={enterApp} style={styles.skip} />
+            <TextLink label="Skip for now" onPress={toDiet} style={styles.skip} />
           </View>
         </BottomBar>
       }
     >
       <View style={styles.body}>
-        <Text style={type.eyebrow}>STEP 2 OF 2 · YOUR GOAL</Text>
+        <Text style={type.eyebrow}>STEP 2 OF 3 · GOAL</Text>
         <View
           style={styles.steps}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View style={styles.step} />
+          <View style={[styles.step, styles.stepOn]} />
+          <View style={[styles.step, styles.stepOn]} />
           <View style={styles.step} />
         </View>
 
         <Text style={[type.h1, styles.title]} accessibilityRole="header">
           What are you eating for?
         </Text>
-        <Text style={[type.body, styles.lede]}>
-          {"We'll rank every meal and product for this. Change it any time."}
-        </Text>
+        <Text style={[type.body, styles.lede]}>Change it any time.</Text>
         <View
           style={styles.goals}
           accessibilityRole="radiogroup"
@@ -110,80 +138,35 @@ export default function PickGoalScreen() {
               title={g.title}
               subtitle={g.subtitle}
               selected={goal === g.value}
-              onPress={() => setGoal(g.value)}
+              onPress={() => {
+                setGoal(g.value);
+                setError(null);
+              }}
               leading={<IconTile icon={g.icon} />}
-            />
-          ))}
-        </View>
-
-        <View style={styles.dietHead}>
-          <Text style={type.h3} accessibilityRole="header">
-            I eat
-          </Text>
-          <Text style={type.small}>Pick any</Text>
-        </View>
-        <View style={styles.diets} accessibilityLabel="I eat">
-          {DIETS.map(d => (
-            <DietToggle
-              key={d}
-              label={d}
-              on={diets[d]}
-              onPress={() => setDiets(s => ({ ...s, [d]: !s[d] }))}
             />
           ))}
         </View>
 
         <View style={styles.target}>
           <View style={styles.targetTile}>
-            <Icon name="flame" size={20} color={colors.turmericDeep} />
+            <Icon name="flame" size={20} color={colors.violetDeep} />
           </View>
           <View style={styles.targetBody}>
             <Text style={type.fieldLabel}>Starting target</Text>
             <Kcal
-              value="≈ 1,600"
+              value={`≈ ${groupDigits(target)}`}
               unit="kcal/day"
               size="L"
               style={styles.targetValue}
               unitStyle={styles.targetUnit}
             />
             <Text style={styles.targetNote}>
-              Complete your profile later for an exact number — you can order
-              right away.
+              Fine-tune it later in your profile.
             </Text>
           </View>
         </View>
       </View>
     </Screen>
-  );
-}
-
-/**
- * Diet toggle chip · 36px pill in a 44px hit, padding 0 14, 14px 500.
- * on: Forest Ink with a 16px check; off: white, 1px Line Strong.
- */
-function DietToggle({
-  label,
-  on,
-  onPress,
-}: {
-  label: string;
-  on: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Tap
-      accessibilityRole="togglebutton"
-      accessibilityState={{ checked: on }}
-      onPress={onPress}
-      style={styles.chipHit}
-    >
-      <View style={[styles.chip, on ? styles.chipOn : styles.chipOff]}>
-        {on ? <Icon name="check" size={16} color="#FFFFFF" /> : null}
-        <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>
-          {label}
-        </Text>
-      </View>
-    </Tap>
   );
 }
 
@@ -194,44 +177,19 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 6,
     borderRadius: 999,
-    backgroundColor: colors.turmeric,
+    backgroundColor: colors.lilac,
   },
+  stepOn: { backgroundColor: colors.violet },
   title: { marginTop: 16 },
   lede: { marginTop: 8 },
   goals: { marginTop: 24, gap: 8 },
-  dietHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginTop: 28,
-  },
-  diets: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 8,
-    marginTop: 8,
-  },
-  chipHit: { height: 44, justifyContent: 'center' },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  chipOn: { backgroundColor: colors.forestInk, borderColor: colors.forestInk },
-  chipOff: { backgroundColor: colors.surface, borderColor: colors.lineStrong },
-  chipText: { ...ff('body', 500), fontSize: 14, color: colors.forestInk },
-  chipTextOn: { color: '#FFFFFF' },
   target: {
     flexDirection: 'row',
     gap: 12,
     marginTop: 28,
     padding: 16,
     borderRadius: 18,
-    backgroundColor: colors.kcalCream,
+    backgroundColor: colors.violetMist,
   },
   targetTile: {
     width: 40,
@@ -243,7 +201,8 @@ const styles = StyleSheet.create({
   },
   targetBody: { flex: 1, minWidth: 0 },
   targetValue: { marginTop: 2 },
-  targetUnit: { ...ff('body', 700), fontSize: 12 },
+  // The design's unit is 12px 700 in the number's Violet Deep.
+  targetUnit: { ...ff('body', 700), fontSize: 12, color: colors.violetDeep },
   targetNote: {
     marginTop: 6,
     fontSize: 13,
@@ -253,4 +212,6 @@ const styles = StyleSheet.create({
   footer: { paddingTop: 28 },
   center: { alignItems: 'center', marginTop: 4 },
   skip: { alignSelf: 'center' },
+  error: { marginTop: 0, marginBottom: 12 },
+  noBack: { height: 44 },
 });

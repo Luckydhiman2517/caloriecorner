@@ -1,27 +1,86 @@
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import {
   BottomNav,
   Button,
+  ConfirmDialog,
   DietMark,
   Icon,
   IconCircleButton,
   Screen,
+  Span,
   Tap,
   Text,
   type IconName,
 } from '../../components';
+import { useAuth } from '../../auth/AuthProvider';
 import { useNav } from '../../navigation/types';
+import { DAY_EATEN, groupDigits } from '../../state/cart';
+import { allergyLabel, DIETS, dietLabel, useDiet } from '../../state/diet';
+import { useGoal } from '../../state/goal';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
 import { DashedOutline, InlineLink } from './parts';
 
-/** 4.1 Account — design file: Account-Profile.dc.html */
+/** The design's sample account, shown before sign-in (screens index). */
+const SAMPLE_STEPS = [
+  { key: 'goal', label: 'Goal', value: 'Lose weight', done: true, optional: false },
+  { key: 'diet', label: 'Diet', value: 'Egg', done: true, optional: false },
+  { key: 'age', label: 'Age', value: 'Not added', done: false, optional: false },
+  { key: 'heightWeight', label: 'Height & weight', value: 'Not added', done: false, optional: false },
+  { key: 'activityLevel', label: 'Activity level', value: 'Not added', done: false, optional: false },
+  { key: 'healthHistory', label: 'Health history', value: 'Optional', done: false, optional: true },
+];
+
+/**
+ * 4.1 Account — design file: Account-Profile.dc.html
+ * Signed in, everything comes from GET /users/me (refreshed each time the
+ * screen opens): name, initials and masked number, the completion ring and
+ * checklist, and the goal card's target, macros and notes.
+ */
 export default function AccountScreen() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
+  const goal = useGoal();
+  const { diet, allergies } = useDiet();
+  const { status, me, signOut, refreshMe } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const custom = goal.mode === 'custom';
+  const signedIn = status === 'signedIn';
+
+  useFocusEffect(
+    useCallback(() => {
+      if (signedIn) {
+        // Background refresh: no loader over a screen that already shows data.
+        refreshMe({ silent: true }).catch(() => {}); // keep the last view if offline
+      }
+    }, [signedIn, refreshMe]),
+  );
+
+  const initials = me ? me.account.initials : 'AK';
+  const displayName = me ? me.account.displayName ?? 'Add your name' : 'Aarav K.';
+  const phone = me ? me.account.phoneMasked ?? '' : '+91 98XXX XX210';
+  const percent = me ? me.completion.percent : 40;
+  const savedCount = me ? me.onboarding.savedAddresses : 2;
+  const steps = (me ? me.completion.items : SAMPLE_STEPS).map(i =>
+    i.key === 'diet' && !me ? { ...i, value: dietLabel(diet) } : i,
+  );
+  const goalName = me ? me.summary.goal ?? 'No goal yet' : 'Lose weight · 0.5 kg/week';
+  const basis = me?.targets.basis ?? 'estimate';
+  const pill = custom ? 'custom' : basis === 'estimate' ? 'estimate' : null;
+  const note = custom
+    ? 'Your own number'
+    : basis === 'estimate'
+    ? "Exact once your profile's done"
+    : 'Worked out from your profile';
+  const advisories = me?.targets.advisories ?? [];
+  const dietNote = DIETS.find(d => d.value === diet)?.note;
+  const dietColors = colors.diet[diet];
 
   return (
     <Screen
@@ -42,36 +101,49 @@ export default function AccountScreen() {
           importantForAccessibility="no-hide-descendants"
           style={styles.avatar}
         >
-          <Text style={styles.avatarText}>AK</Text>
+          {initials ? (
+            <Text style={styles.avatarText}>{initials}</Text>
+          ) : (
+            <Icon name="user" size={28} color={colors.ink} />
+          )}
         </View>
         <View style={styles.flex}>
-          <Text style={styles.name}>Aarav K.</Text>
-          <Text style={[styles.meta, styles.phone]}>+91 98XXX XX210</Text>
-          <Text style={styles.meta}>aarav@example.com</Text>
+          <Text style={[styles.name, me && !me.account.displayName ? styles.nameMissing : null]}>
+            {displayName}
+          </Text>
+          <Text style={[styles.meta, styles.phone]}>{phone}</Text>
         </View>
-        <InlineLink label="Edit" accessibilityLabel="Edit profile" />
+        <InlineLink
+          label="Edit"
+          accessibilityLabel="Edit profile"
+          onPress={() => nav.navigate('EditProfile')}
+        />
       </View>
 
-      {/* Profile completion */}
+      {/* Profile completion (hidden once everything is added) */}
+      {percent < 100 ? (
       <View style={[styles.card, styles.completion]}>
         <View style={styles.completionHead}>
-          <ProgressRing />
+          <ProgressRing percent={percent} />
           <View style={styles.flex}>
             <Text style={styles.completionTitle} accessibilityRole="header">
-              Your profile is 40% done
+              {`Your profile is ${percent}% done`}
             </Text>
             <Text style={styles.completionBody}>
-              Add age, height, weight & activity for an exact calorie target. You
-              can keep ordering meanwhile.
+              Add a few details for an exact target.
             </Text>
           </View>
         </View>
         <View style={styles.steps}>
-          <Step done label="Goal" value="Lose weight" />
-          <Step done label="Diet" value="Veg + Egg" />
-          <Step label="Age" value="Not added" />
-          <Step label="Height & weight" value="Not added" />
-          <Step label="Activity level" value="Not added" />
+          {steps.map(i => (
+            <Step
+              key={i.key}
+              label={i.label}
+              value={i.value ?? (i.done ? 'Added' : 'Optional')}
+              done={i.done}
+              optional={i.optional && !i.done}
+            />
+          ))}
         </View>
         <Button
           onPress={() => nav.navigate('CompleteProfile')}
@@ -83,52 +155,101 @@ export default function AccountScreen() {
           <Icon name="chevronRight" size={20} color="#FFFFFF" />
         </Button>
       </View>
+      ) : null}
 
       {/* Goal */}
       <View style={styles.goal}>
-        <Text style={[type.eyebrow, styles.onDarkEyebrow]} accessibilityRole="header">
-          Your goal
-        </Text>
-        <Text style={styles.goalName}>Lose weight · 0.5 kg/week</Text>
-        <View style={styles.goalNumbers}>
-          <Text style={styles.goalKcal}>1,600</Text>
-          <Text style={styles.goalUnit}>kcal/day</Text>
-          <View style={styles.estimate}>
-            <Text style={styles.estimateText}>estimate</Text>
+        <View style={styles.goalTop}>
+          <View style={styles.flex}>
+            <Text
+              style={[type.eyebrow, styles.onDarkEyebrow]}
+              accessibilityRole="header"
+            >
+              Your goal
+            </Text>
+            <Text style={styles.goalName}>{goalName}</Text>
+            {goal.hasTarget ? (
+              <View style={styles.goalNumbers}>
+                <Text style={styles.goalKcal}>{groupDigits(goal.target)}</Text>
+                <Text style={styles.goalUnit}>kcal/day</Text>
+                {pill ? (
+                  <View style={styles.estimate}>
+                    <Text style={styles.estimateText}>{pill}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <Text style={styles.noTarget}>No calorie target</Text>
+            )}
+            <Text style={styles.goalProtein} numberOfLines={1}>
+              <Span style={styles.goalProteinStrong}>
+                {goal.macros.protein} g protein
+              </Span>{' '}
+              a day
+            </Text>
+          </View>
+          <View style={styles.today}>
+            <DayRing eaten={DAY_EATEN} target={goal.target} />
+            <Text style={styles.todayText}>{groupDigits(DAY_EATEN)} today</Text>
           </View>
         </View>
         <View style={styles.macros}>
-          <MacroChip label="Protein" value="120 g" />
-          <MacroChip label="Carbs" value="160 g" />
-          <MacroChip label="Fat" value="53 g" />
+          <MacroChip label="Protein" value={`${goal.macros.protein} g`} />
+          <MacroChip label="Carbs" value={`${goal.macros.carbs} g`} />
+          <MacroChip label="Fat" value={`${goal.macros.fat} g`} />
         </View>
+        <Text style={styles.goalNote}>{goal.hasTarget ? note : 'Clean labels first'}</Text>
+        {advisories.map(a => (
+          <Text key={a.code} style={styles.goalNote}>
+            {a.message}
+          </Text>
+        ))}
         <View style={styles.goalFoot}>
-          <Text style={styles.goalNote}>Exact once your profile is done</Text>
+          <InlineLink
+            label="Edit calories"
+            icon="pencil"
+            color={colors.lime}
+            onPress={() => nav.navigate('Calories')}
+          />
           <InlineLink
             label="Change goal"
-            color={colors.turmeric}
+            color={colors.lime}
             chevron
             onPress={() => nav.navigate('Goal')}
           />
         </View>
       </View>
 
-      {/* Diet preference */}
+      {/* Diet & allergies */}
       <View style={styles.section}>
         <View style={styles.sectionHead}>
           <Text style={type.h3} accessibilityRole="header">
-            Diet preference
+            Diet & allergies
           </Text>
-          <InlineLink label="Edit" accessibilityLabel="Edit diet preference" />
+          <InlineLink
+            label="Edit"
+            accessibilityLabel="Edit diet and allergies"
+            onPress={() => nav.navigate('Diet')}
+          />
         </View>
-        <View style={[styles.card, styles.diet]}>
-          <DietMark type="veg" style={styles.dietMark} />
-          <View style={styles.flex}>
-            <Text style={styles.dietName}>Veg + Egg</Text>
-            <Text style={[styles.meta, styles.dietSub]}>
-              Veg and egg dishes only, everywhere in the app
-            </Text>
-          </View>
+        <View style={[styles.diet, { backgroundColor: dietColors.bg }]}>
+          <DietMark type={diet} style={styles.dietMark} />
+          <Text style={styles.dietText}>
+            <Span style={[styles.dietName, { color: dietColors.fg }]}>
+              {dietLabel(diet)}
+            </Span>
+            {dietNote ? <Span style={styles.dietNote}> · {dietNote}</Span> : null}
+          </Text>
+        </View>
+        <View style={[styles.card, styles.allergies]}>
+          <Text style={styles.allergiesText}>
+            Allergies:{' '}
+            <Span style={styles.allergiesStrong}>
+              {allergies.length
+                ? allergies.map(allergyLabel).join(', ')
+                : 'None'}
+            </Span>
+          </Text>
         </View>
       </View>
 
@@ -141,37 +262,70 @@ export default function AccountScreen() {
           trailing="1 on the way"
           onPress={() => nav.navigate('Orders')}
         />
-        <MenuRow icon="pin" label="Saved addresses" />
+        <MenuRow
+          icon="pin"
+          label="Saved addresses"
+          trailing={savedCount ? `${savedCount} saved` : undefined}
+          onPress={() => nav.navigate('SavedAddresses')}
+        />
         <MenuRow icon="card" label="Payment methods" />
         <MenuRow icon="bell" label="Notifications" />
         <MenuRow icon="help" label="Help & support" />
         <MenuRow icon="info" label="About Calorie Corner" />
       </View>
 
+      {/* Asks first; then revokes this device's session (POST /auth/logout),
+          clears the Keychain and returns to Welcome. */}
       <Tap
-        accessibilityRole="link"
-        onPress={() => nav.reset({ index: 0, routes: [{ name: 'Welcome' }] })}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: signingOut, busy: signingOut }}
+        onPress={signingOut ? undefined : () => setConfirmLogout(true)}
         style={[styles.card, styles.row, styles.logout]}
       >
-        <Icon name="logout" size={20} color={colors.chili} />
-        <Text style={styles.logoutText}>Log out</Text>
+        <Icon name="logout" size={20} color={colors.ink} />
+        <Text style={styles.logoutText}>
+          {signingOut ? 'Logging out…' : 'Log out'}
+        </Text>
       </Tap>
 
-      <Text style={styles.version}>Calorie Corner · Version 1.0.0 (100)</Text>
+      <Text style={styles.version}>Version 1.0.0</Text>
+
+      <ConfirmDialog
+        visible={confirmLogout}
+        icon="logout"
+        title="Log out?"
+        message="Are you sure you want to log out? You'll need a code sent to your number to sign back in."
+        confirmLabel="Log out"
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          setSigningOut(true);
+          signOut();
+        }}
+      />
     </Screen>
   );
 }
 
-/** 44px ring: 5px Stone track, Turmeric arc (40%), "40%" in the middle. */
-function ProgressRing() {
+/** 44px ring: 5px Lilac track, Violet arc for the share done, the % in the middle. */
+function ProgressRing({ percent }: { percent: number }) {
+  const c = 2 * Math.PI * 19;
+  const arc = (Math.max(0, Math.min(100, percent)) / 100) * c;
   return (
-    <Svg width={44} height={44} viewBox="0 0 44 44">
+    <Svg
+      width={44}
+      height={44}
+      viewBox="0 0 44 44"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Profile ${percent}% done`}
+    >
       <Circle
         cx={22}
         cy={22}
         r={19}
         fill="none"
-        stroke={colors.stone}
+        stroke={colors.lilac}
         strokeWidth={5}
       />
       <Circle
@@ -179,10 +333,10 @@ function ProgressRing() {
         cy={22}
         r={19}
         fill="none"
-        stroke={colors.turmeric}
+        stroke={colors.violet}
         strokeWidth={5}
         strokeLinecap="round"
-        strokeDasharray={[47.8, 119.4]}
+        strokeDasharray={[arc, c]}
         transform="rotate(-90 22 22)"
       />
       <SvgText
@@ -191,23 +345,85 @@ function ProgressRing() {
         textAnchor="middle"
         fontFamily={ff('display', 800).fontFamily}
         fontSize={12}
-        fill={colors.forestInk}
+        fill={colors.ink}
       >
-        40%
+        {`${percent}%`}
       </SvgText>
     </Svg>
   );
 }
 
-/** Checklist row: 20px Leaf "Done" disc or dashed "To do" ring. */
+const RING_R = 24.5;
+const RING_C = 2 * Math.PI * RING_R;
+
+/**
+ * 56px day ring on the goal card: 7px white-14% track, Lime arc for the
+ * share of today's target eaten, the % in the middle. Over 100% the ring
+ * is simply full.
+ */
+function DayRing({ eaten, target }: { eaten: number; target: number }) {
+  const share = target > 0 ? eaten / target : 0;
+  const arc = Math.min(1, share) * RING_C;
+  return (
+    <Svg
+      width={56}
+      height={56}
+      viewBox="0 0 56 56"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`${groupDigits(eaten)} of ${groupDigits(
+        target,
+      )} kcal eaten today`}
+    >
+      <Circle
+        cx={28}
+        cy={28}
+        r={RING_R}
+        fill="none"
+        stroke={colors.white14}
+        strokeWidth={7}
+      />
+      {arc > 0 ? (
+        <Circle
+          cx={28}
+          cy={28}
+          r={RING_R}
+          fill="none"
+          stroke={colors.lime}
+          strokeWidth={7}
+          strokeLinecap="round"
+          strokeDasharray={[arc, RING_C]}
+          transform="rotate(-90 28 28)"
+        />
+      ) : null}
+      <SvgText
+        x={28}
+        y={32.5}
+        textAnchor="middle"
+        fontFamily={ff('display', 800).fontFamily}
+        fontSize={13}
+        fill="#FFFFFF"
+      >
+        {`${Math.round(share * 100)}%`}
+      </SvgText>
+    </Svg>
+  );
+}
+
+/**
+ * Checklist row: 20px Leaf "Done" disc or dashed "To do" ring; optional
+ * rows end in a Lilac "Optional" pill.
+ */
 function Step({
   label,
   value,
   done = false,
+  optional = false,
 }: {
   label: string;
   value: string;
   done?: boolean;
+  optional?: boolean;
 }) {
   return (
     <View style={styles.step}>
@@ -222,16 +438,22 @@ function Step({
       ) : (
         <View
           accessibilityRole="image"
-          accessibilityLabel="To do"
+          accessibilityLabel={optional ? 'Optional, to do' : 'To do'}
           style={styles.todoMark}
         >
           <DashedOutline width={20} height={20} radius={10} color={colors.ink3} />
         </View>
       )}
       <Text style={styles.stepLabel}>{label}</Text>
-      <Text style={[styles.stepValue, done ? styles.stepValueDone : null]}>
-        {value}
-      </Text>
+      {optional ? (
+        <View style={styles.optional}>
+          <Text style={styles.optionalText}>{value}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.stepValue, done ? styles.stepValueDone : null]}>
+          {value}
+        </Text>
+      )}
     </View>
   );
 }
@@ -266,7 +488,7 @@ function MenuRow({
       onPress={onPress}
       style={[styles.row, first ? null : styles.rowBorder]}
     >
-      <Icon name={icon} size={20} color={colors.forestInk} />
+      <Icon name={icon} size={20} color={colors.ink} />
       <Text style={styles.rowLabel}>{label}</Text>
       {trailing ? <Text style={styles.rowTrailing}>{trailing}</Text> : null}
       <Icon name="chevronRight" size={16} color={colors.ink3} />
@@ -300,11 +522,19 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 999,
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...ff('display', 800), fontSize: 22, color: colors.forestInk },
+  avatarText: { ...ff('display', 800), fontSize: 22, color: colors.ink },
+  nameMissing: { color: colors.ink3 },
+  noTarget: {
+    ...ff('display', 800),
+    fontSize: 22,
+    lineHeight: 28,
+    marginTop: 8,
+    color: '#FFFFFF',
+  },
   name: { ...ff('display', 700), fontSize: 18, lineHeight: 24 },
   meta: { fontSize: 13, lineHeight: 18, color: colors.ink3 },
   phone: { marginTop: 2 },
@@ -336,17 +566,32 @@ const styles = StyleSheet.create({
     color: colors.ink3,
   },
   stepValueDone: { color: colors.ink2 },
+  optional: {
+    marginLeft: 'auto',
+    height: 22,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    backgroundColor: colors.lilac,
+    justifyContent: 'center',
+  },
+  optionalText: {
+    ...ff('body', 600),
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.ink2,
+  },
   completeBtn: { marginTop: 16, gap: 6 },
   completeBtnText: { ...ff('body', 600), fontSize: 16, color: '#FFFFFF' },
   goal: {
     marginTop: 28,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     borderRadius: 20,
     paddingTop: 18,
     paddingHorizontal: 18,
     paddingBottom: 8,
   },
-  onDarkEyebrow: { color: colors.turmeric },
+  goalTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  onDarkEyebrow: { color: colors.lime },
   goalName: {
     marginTop: 6,
     ...ff('display', 700),
@@ -375,7 +620,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
+    borderColor: colors.white28,
     justifyContent: 'center',
   },
   estimateText: {
@@ -383,6 +628,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: colors.onDarkMuted,
+  },
+  goalProtein: {
+    marginTop: 4,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.onDarkMuted,
+  },
+  goalProteinStrong: { ...ff('body', 600), color: '#FFFFFF' },
+  today: { alignItems: 'center', gap: 4 },
+  todayText: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.onDarkMuted,
+    fontVariant: ['tabular-nums'],
   },
   macros: { marginTop: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   macro: {
@@ -402,8 +661,14 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
+  goalNote: {
+    marginTop: 10,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.onDarkMuted,
+  },
   goalFoot: {
-    marginTop: 14,
+    marginTop: 12,
     paddingTop: 4,
     borderTopWidth: 1,
     borderTopColor: colors.white12,
@@ -411,12 +676,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-  },
-  goalNote: {
-    flexShrink: 1,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.onDarkMuted,
   },
   section: { marginTop: 28 },
   sectionHead: {
@@ -427,15 +686,20 @@ const styles = StyleSheet.create({
   },
   diet: {
     marginTop: 8,
+    borderRadius: 18,
     paddingVertical: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6,
+    gap: 8,
   },
-  dietMark: { marginTop: 3 },
-  dietName: { ...ff('body', 600), fontSize: 15, lineHeight: 20 },
-  dietSub: { marginTop: 2 },
+  dietMark: { marginTop: 3, backgroundColor: colors.surface },
+  dietText: { flex: 1, minWidth: 0, fontSize: 15, lineHeight: 20 },
+  dietName: ff('body', 700),
+  dietNote: { color: colors.ink2 },
+  allergies: { marginTop: 8, paddingVertical: 14, paddingHorizontal: 16 },
+  allergiesText: { fontSize: 15, lineHeight: 20, color: colors.ink2 },
+  allergiesStrong: { ...ff('body', 600), color: colors.ink },
   menu: { marginTop: 28, overflow: 'hidden' },
   row: {
     height: 56,
@@ -446,9 +710,9 @@ const styles = StyleSheet.create({
   },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.line },
   rowLabel: { flex: 1, ...ff('body', 500), fontSize: 15 },
-  rowTrailing: { ...ff('body', 600), fontSize: 13, color: colors.turmericDeep },
+  rowTrailing: { ...ff('body', 600), fontSize: 13, color: colors.violetDeep },
   logout: { marginTop: 12 },
-  logoutText: { ...ff('body', 600), fontSize: 15, color: colors.chili },
+  logoutText: { ...ff('body', 600), fontSize: 15, color: colors.ink },
   version: {
     marginTop: 16,
     textAlign: 'center',

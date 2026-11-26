@@ -22,6 +22,17 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>app-1-946456878280-ios-dcb2dd53d6d24dc3a419fd</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -34,9 +45,22 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string/>
+	<string></string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Inter-Medium.ttf</string>
+		<string>SchibstedGrotesk-SemiBold.ttf</string>
+		<string>Inter-Bold.ttf</string>
+		<string>Inter-Regular.ttf</string>
+		<string>SchibstedGrotesk-ExtraBold.ttf</string>
+		<string>JetBrainsMono-SemiBold.ttf</string>
+		<string>SchibstedGrotesk-Bold.ttf</string>
+		<string>JetBrainsMono-Medium.ttf</string>
+		<string>Inter-SemiBold.ttf</string>
+		<string>SchibstedGrotesk-Medium.ttf</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -54,6 +78,11 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -73,18 +102,5 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
-	<key>UIAppFonts</key>
-	<array>
-		<string>Inter-Medium.ttf</string>
-		<string>SchibstedGrotesk-SemiBold.ttf</string>
-		<string>Inter-Bold.ttf</string>
-		<string>Inter-Regular.ttf</string>
-		<string>SchibstedGrotesk-ExtraBold.ttf</string>
-		<string>JetBrainsMono-SemiBold.ttf</string>
-		<string>SchibstedGrotesk-Bold.ttf</string>
-		<string>JetBrainsMono-Medium.ttf</string>
-		<string>Inter-SemiBold.ttf</string>
-		<string>SchibstedGrotesk-Medium.ttf</string>
-	</array>
 </dict>
 </plist>

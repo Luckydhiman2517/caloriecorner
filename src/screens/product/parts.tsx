@@ -1,13 +1,20 @@
 /**
  * Pieces shared by the product screens (Home, Home·Groceries, Listing,
- * Kitchen). Other product screens may import these — keep the exports
+ * Meals menu). Other product screens may import these — keep the exports
  * stable.
+ *
+ * Cards and rows follow 07.1 · Product card v3 — only these five facts:
+ * photo · diet mark + name · kcal (18/800 Violet Deep, first) with protein
+ * (13/700 Protein Blue) · one USP chip · price (14/600 Ink-2) + ADD.
+ * No ratings, times, descriptions, extra macros or pack sizes on cards.
  */
+import { useRoute } from '@react-navigation/native';
 import { useState, type ReactNode } from 'react';
 import {
   Image,
   StyleSheet,
   View,
+  useWindowDimensions,
   type AccessibilityRole,
   type AccessibilityState,
   type DimensionValue,
@@ -22,6 +29,7 @@ import {
   AddButton,
   AddOrStepper,
   Badge,
+  Button,
   CartBar,
   DietMark,
   Icon,
@@ -34,15 +42,20 @@ import {
   type BadgeTone,
   type IconName,
 } from '../../components';
-import { useNav, type RouteName } from '../../navigation/types';
+import { navigateTo, useNav, type Nav, type RouteName } from '../../navigation/types';
 import {
   groupDigits,
   inr,
   plural,
+  productById,
   useCart,
+  type Product,
   type ProductId,
 } from '../../state/cart';
-import { colors } from '../../theme/colors';
+import { dietLabel, useDiet } from '../../state/diet';
+import { addressLabel, addressLine, useDefaultAddress } from '../../state/addresses';
+import { useAuth } from '../../auth/AuthProvider';
+import { colors, shadows, type Diet as DietType } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
 
@@ -88,13 +101,13 @@ export function ProductPhoto({
 export type PillTone = 'off' | 'on' | 'kcal' | 'leaf';
 
 const PILL_TONES = {
-  /** White, 1px Line Strong, Forest Ink text */
-  off: { bg: colors.surface, border: 1, borderColor: colors.lineStrong, fg: colors.forestInk },
-  /** Forest Ink, white text */
-  on: { bg: colors.forestInk, border: 1, borderColor: colors.forestInk, fg: '#FFFFFF' },
-  /** kcal filter on: Turmeric, Forest Ink text (no border, as drawn) */
-  kcal: { bg: colors.turmeric, border: 0, borderColor: colors.turmeric, fg: colors.forestInk },
-  /** Diet filter on: Leaf Mist, 1.5px Leaf, Leaf text */
+  /** White, 1px Line Strong, Ink text */
+  off: { bg: colors.surface, border: 1, borderColor: colors.lineStrong, fg: colors.ink },
+  /** Ink, white text (no border, as drawn) */
+  on: { bg: colors.ink, border: 0, borderColor: colors.ink, fg: '#FFFFFF' },
+  /** kcal filter on: Lime, Ink text (no border, as drawn) */
+  kcal: { bg: colors.lime, border: 0, borderColor: colors.lime, fg: colors.ink },
+  /** Leaf Mist, 1.5px Leaf, Leaf text (older applied-filter look) */
   leaf: { bg: colors.leafMist, border: 1.5, borderColor: colors.leaf, fg: colors.leaf },
 } as const;
 
@@ -163,33 +176,52 @@ export function PillChip({
   );
 }
 
+/* ───────────── Diet pill (07.2) ───────────── */
+
 /**
- * Diet selector "Veg + Egg" — padding 0 10 0 12, 13/18 600, veg mark and
- * a 16px chevron. `active` = the applied-filter look (Leaf Mist, 1.5px Leaf).
+ * Diet pill "Egg ▾" — reads the user's diet (useDiet). 36 in a 44 hit,
+ * padding 0 10 0 12, 13/18 600, 14px mark and a 16px chevron.
+ * `tinted` (Home, Listing): the diet's own colours — tile fill, 1px mark
+ * colour border, diet text colour. Otherwise (Meals menu): white with a
+ * 1px Line Strong border and Ink text. Opens the Diet screen to change it.
  */
 export function DietChip({
-  active = false,
+  tinted = true,
   onPress,
   style,
 }: {
+  tinted?: boolean;
+  /** Kept for older callers; the v3 pill has no separate "applied" look. */
   active?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const tone: PillTone = active ? 'leaf' : 'off';
+  const nav = useNav();
+  const { diet } = useDiet();
+  const label = dietLabel(diet);
+  const c = colors.diet[diet];
+  const fg = tinted ? c.fg : colors.ink;
   return (
-    <PillChip
-      label="Veg + Egg"
-      tone={tone}
-      padLeft={12}
-      padRight={10}
-      textStyle={styles.dietText}
-      accessibilityLabel="Diet: Veg + Egg. Change"
-      left={<DietMark type="veg" />}
-      right={<Icon name="chevronDown" size={16} color={pillColor(tone)} />}
-      onPress={onPress}
-      style={style}
-    />
+    <Tap
+      accessibilityLabel={`Diet: ${label}. Change`}
+      onPress={onPress ?? (() => nav.navigate('Diet'))}
+      style={[styles.pillHit, style]}
+    >
+      <View
+        style={[
+          styles.dietPill,
+          tinted
+            ? { backgroundColor: c.bg, borderColor: c.mark }
+            : styles.dietPillPlain,
+        ]}
+      >
+        <DietMark type={diet} />
+        <Text style={[styles.dietText, { color: fg }]} numberOfLines={1}>
+          {label}
+        </Text>
+        <Icon name="chevronDown" size={16} color={fg} />
+      </View>
+    </Tap>
   );
 }
 
@@ -197,25 +229,40 @@ export function DietChip({
 
 /**
  * Home header (scrolls with the content, pads the top inset itself):
- * delivery location, diet chip and the "AK" account avatar.
+ * delivery location, diet pill and the "AK" account avatar.
  */
 export function HomeHeader() {
   const insets = useSafeAreaInsets();
   const nav = useNav();
+  // Changing the address comes back to whichever home tab opened it.
+  const returnTo = useRoute().name === 'HomeGroceries' ? 'HomeGroceries' : 'Home';
+  // Signed in: the default saved address and the account's initials.
+  const { status, me } = useAuth();
+  const address = useDefaultAddress();
+  const signedIn = status === 'signedIn' && !!me;
+  const placeTitle = address ? addressLabel(address) : 'Home';
+  const placeLine = address
+    ? addressLine(address)
+    : signedIn
+    ? 'Add a delivery address'
+    : 'HSR Layout, Bengaluru';
+  const initials = signedIn ? me.account.initials : 'AK';
   return (
     <View style={[styles.homeHeader, { paddingTop: insets.top + 12 }]}>
       <Tap
-        accessibilityLabel="Change delivery location: Home · HSR Layout, Bengaluru"
+        accessibilityRole="button"
+        accessibilityLabel={`Change delivery location: ${placeTitle} · ${placeLine}`}
+        onPress={() => nav.navigate('Location', { returnTo })}
         style={styles.location}
       >
-        <Icon name="pin" size={20} color={colors.turmericDeep} />
+        <Icon name="pin" size={20} color={colors.violetDeep} />
         <View style={styles.locationText}>
           <View style={styles.locationTitleRow}>
-            <Text style={styles.locationTitle}>Home</Text>
-            <Icon name="chevronDown" size={16} color={colors.forestInk} />
+            <Text style={styles.locationTitle}>{placeTitle}</Text>
+            <Icon name="chevronDown" size={16} color={colors.ink} />
           </View>
           <Text style={type.small} numberOfLines={1}>
-            HSR Layout, Bengaluru
+            {placeLine}
           </Text>
         </View>
       </Tap>
@@ -228,7 +275,11 @@ export function HomeHeader() {
           style={styles.avatarHit}
         >
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>AK</Text>
+            {initials ? (
+              <Text style={styles.avatarText}>{initials}</Text>
+            ) : (
+              <Icon name="user" size={20} color={colors.ink} />
+            )}
           </View>
         </Tap>
       </View>
@@ -236,7 +287,7 @@ export function HomeHeader() {
   );
 }
 
-/** Search bar link (52px, r14, 1px Line Strong) → Listing. */
+/** Search bar link (07.8 · 52px, r14, 1px Line Strong) → Listing. */
 export function SearchBarLink({ style }: { style?: StyleProp<ViewStyle> }) {
   const nav = useNav();
   return (
@@ -246,7 +297,9 @@ export function SearchBarLink({ style }: { style?: StyleProp<ViewStyle> }) {
       style={[styles.search, style]}
     >
       <Icon name="search" size={20} color={colors.ink3} />
-      <Text style={styles.searchText}>Search meals, groceries, kitchens</Text>
+      <Text style={styles.searchText} numberOfLines={1}>
+        Search meals and groceries
+      </Text>
     </Tap>
   );
 }
@@ -282,7 +335,10 @@ export function ShopSegmented({
   );
 }
 
-/** The cart bar with the product screens' copy. */
+/**
+ * The cart bar with the product screens' copy (07.13):
+ * "680 kcal · 52 g protein" / "in meals · 3 items · ₹608".
+ */
 export function ShopCartBar({ last = false }: { last?: boolean }) {
   const cart = useCart();
   if (!cart.items) {
@@ -291,19 +347,19 @@ export function ShopCartBar({ last = false }: { last?: boolean }) {
   return (
     <CartBar
       kcal={`${groupDigits(cart.mealKcal)} kcal`}
-      label={`in meals · ${plural(cart.items, 'item', 'items')}`}
-      sub={`${inr(cart.itemTotal)} · ${cart.dayPct}% of today's target`}
+      label={cart.protein ? `· ${groupDigits(cart.protein)} g protein` : undefined}
+      sub={`in meals · ${plural(cart.items, 'item', 'items')} · ${inr(cart.itemTotal)}`}
       cta="View cart"
       last={last}
     />
   );
 }
 
-/* ───────────── kcal + price ───────────── */
+/* ───────────── kcal, protein, price ───────────── */
 
 /**
- * kcal-M number over the price (cards, rows), or side by side on the
- * baseline with a 10px gap (`inline`, kitchen menu rows).
+ * kcal-M number over the price, or side by side on the baseline with a
+ * 10px gap (`inline`). Kept for older callers; cards use KcalLine.
  */
 export function KcalPrice({
   kcal,
@@ -328,11 +384,50 @@ export function KcalPrice({
   );
 }
 
+/**
+ * The card's numbers line: kcal first (Schibsted 18/24 800 Violet Deep,
+ * unit Inter 12/600 Ink-2), then protein 13/18 700 Protein Blue 8px after
+ * it on the baseline, then — when given — the price 14/20 600 Ink-2.
+ */
+export function KcalLine({
+  kcal,
+  unit = 'kcal',
+  protein,
+  price,
+  style,
+}: {
+  kcal: number | string;
+  unit?: string;
+  protein?: string;
+  price?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.kcalLine, style]}>
+      <Kcal value={kcal} unit={unit} size="S" />
+      {protein ? (
+        <Text style={[styles.protein, styles.ml8]} numberOfLines={1}>
+          {protein}
+        </Text>
+      ) : null}
+      {price ? (
+        <Text style={[type.price, styles.ml12]} numberOfLines={1}>
+          {price}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** "28 g protein" for a catalog product (groceries: per its kcal basis). */
+export const proteinLabel = (p: Pick<Product, 'protein'>) =>
+  `${groupDigits(p.protein ?? 0)} g protein`;
+
 /* ───────────── ADD (wide) ───────────── */
 
 /**
  * ADD → compact stepper, with a wider ADD (min-width 88) as drawn on the
- * kitchen menu rows. Manages its own quantity.
+ * Meals menu rows. Manages its own quantity.
  */
 export function AddOrStepperWide({
   initialQty = 0,
@@ -389,7 +484,7 @@ export function CartQty({
 }: {
   productId: ProductId;
   name: string;
-  /** The kitchen menu's wider ADD (min-width 88). */
+  /** The Meals menu's wider ADD (min-width 88). */
   wide?: boolean;
 }) {
   const cart = useCart();
@@ -405,97 +500,176 @@ export function CartQty({
   return <Stepper qty={qty} onChange={set} name={name} />;
 }
 
-/* ───────────── Meal card (200 wide, horizontal rails) ───────────── */
+/** The ADD / stepper slot: an override, the cart-bound one, or a local one. */
+function QtySlot({
+  action,
+  productId,
+  name,
+  wide = false,
+  initialQty = 0,
+  onQtyChange,
+}: {
+  action?: ReactNode;
+  productId?: ProductId;
+  name: string;
+  wide?: boolean;
+  initialQty?: number;
+  onQtyChange?: (qty: number) => void;
+}) {
+  if (action) {
+    return <>{action}</>;
+  }
+  if (productId) {
+    return <CartQty productId={productId} name={name} wide={wide} />;
+  }
+  return wide ? (
+    <AddOrStepperWide initialQty={initialQty} name={name} onChange={onQtyChange} />
+  ) : (
+    <AddOrStepper initialQty={initialQty} name={name} onChange={onQtyChange} />
+  );
+}
 
-export type Diet = 'veg' | 'nonveg';
+/* ───────────── Card props from the catalog ───────────── */
+
+export type Diet = DietType;
 
 /**
- * Meal card: 200px, r18, 1px Line. 112px photo with a badge at 10/10,
- * 2-line name box, meta line, then kcal/price and ADD or stepper.
+ * Card / row props for a catalog product: diet, name, kcal (+ basis unit
+ * for groceries), protein, USP, price, the screen it opens and its photo.
+ * Pass `photo` where a board draws a different photo for the product.
+ */
+export function productCard(id: ProductId, photo?: Photo) {
+  const p = productById(id);
+  if (!p) {
+    throw new Error(`Unknown product: ${id}`);
+  }
+  const to: RouteName = p.kind === 'meal' ? 'Meal' : 'Item';
+  return {
+    productId: p.id,
+    diet: p.diet,
+    name: p.name,
+    kcal: p.kcal,
+    unit: p.unit ?? 'kcal',
+    protein: proteinLabel(p),
+    usp: p.usp,
+    price: inr(p.price),
+    photo: photo ?? p.image ?? ('warm' as Photo),
+    to,
+  };
+}
+
+/* ───────────── Meal card (200 wide, horizontal rails) ───────────── */
+
+/**
+ * Meal card (Home rail): 200px, r18, 1px Line. 112px photo with the USP
+ * chip at 10/10, a 2-line name box, then kcal + protein (line 24) over
+ * price and ADD / stepper.
  */
 export function MealCard({
   photo,
+  usp,
   badge,
   diet,
   name,
-  meta,
   kcal,
+  unit = 'kcal',
+  protein,
   price,
   productId,
   initialQty = 0,
   onQtyChange,
+  to = 'Meal',
   onPress,
   action,
   style,
 }: {
   photo: Photo;
+  /** The one USP chip (Badge tone `usp`), on the photo. */
+  usp?: string;
+  /** Older callers: a badge of any tone in the USP chip's place. */
   badge?: { label: string; tone: BadgeTone };
   diet: Diet;
   name: string;
-  meta: string;
+  /** No longer drawn on cards (07.1). */
+  meta?: string;
   kcal: number | string;
+  unit?: string;
+  protein?: string;
   price: string;
   /** Binds ADD / stepper to the cart. Without it the card counts locally. */
   productId?: ProductId;
   initialQty?: number;
   onQtyChange?: (qty: number) => void;
-  /** Defaults to opening Meal. */
+  /** Screen the card opens (Meal). */
+  to?: RouteName;
   onPress?: () => void;
   /** Replaces the ADD / stepper slot. */
   action?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   const nav = useNav();
+  const chip = badge ?? (usp ? { label: usp, tone: 'usp' as const } : null);
   return (
     <View style={[styles.mealCard, style]}>
-      <Tap accessibilityRole="link" onPress={onPress ?? (() => nav.navigate('Meal'))}>
+      <Tap
+        accessibilityRole="link"
+        onPress={onPress ?? (() => navigateTo(nav, to))}
+      >
         <View style={styles.mealPhoto}>
           <ProductPhoto photo={photo} width="100%" height={112} />
-          {badge ? (
-            <Badge label={badge.label} tone={badge.tone} style={styles.mealBadge} />
+          {chip ? (
+            <Badge label={chip.label} tone={chip.tone} style={styles.mealBadge} />
           ) : null}
         </View>
         <View style={styles.mealBody}>
           <View style={styles.mealNameBox}>
             <View style={styles.nameRow}>
               <DietMark type={diet} style={styles.mark3} />
-              <Text style={styles.name15}>{name}</Text>
+              <Text style={styles.name15} numberOfLines={2}>
+                {name}
+              </Text>
             </View>
           </View>
-          <Text style={[type.small, styles.mt2]} numberOfLines={1}>
-            {meta}
-          </Text>
         </View>
       </Tap>
       <View style={styles.mealFooter}>
-        <KcalPrice kcal={kcal} price={price} />
-        {action ??
-          (productId ? (
-            <CartQty productId={productId} name={name} />
-          ) : (
-            <AddOrStepper initialQty={initialQty} name={name} onChange={onQtyChange} />
-          ))}
+        <KcalLine kcal={kcal} unit={unit} protein={protein} />
+        <View style={styles.mealPriceRow}>
+          <Text style={type.price} numberOfLines={1}>
+            {price}
+          </Text>
+          <QtySlot
+            action={action}
+            productId={productId}
+            name={name}
+            initialQty={initialQty}
+            onQtyChange={onQtyChange}
+          />
+        </View>
       </View>
     </View>
   );
 }
 
-/* ───────────── Product row (84px thumb, vertical lists) ───────────── */
+/* ───────────── Product row (96px photo, vertical lists) ───────────── */
 
 /**
- * Product / result row: padding 12, r18, 1px Line (Turmeric when
- * `highlighted`). Optional badge on top, 84px photo, name, meta, protein
- * line, kcal over price; ADD / stepper pinned bottom-right.
+ * Product row (Listing, Groceries): padding 12, r18, 1px Line. 96px photo
+ * r14, name, then kcal + protein — meals add the price on the same line,
+ * groceries put it on the next — then a 44px line holding the USP chip.
+ * ADD / stepper sits bottom-right, outside the row link.
  */
 export function ProductRow({
   photo,
+  photoSize = 96,
   diet,
   name,
-  meta,
   protein,
   kcal,
   unit = 'kcal',
   price,
+  priceInline,
+  usp,
   productId,
   initialQty = 0,
   onQtyChange,
@@ -507,13 +681,19 @@ export function ProductRow({
   style,
 }: {
   photo: Photo;
+  photoSize?: number;
   diet: Diet;
   name: string;
-  meta: string;
-  protein: string;
+  /** No longer drawn on cards (07.1). */
+  meta?: string;
+  protein?: string;
   kcal: number | string;
   unit?: string;
   price: string;
+  /** Price on the kcal line (meals). Defaults to true for plain "kcal". */
+  priceInline?: boolean;
+  /** The one USP chip (Badge tone `usp`). */
+  usp?: string;
   /** Binds ADD / stepper to the cart. Without it the row counts locally. */
   productId?: ProductId;
   initialQty?: number;
@@ -521,7 +701,7 @@ export function ProductRow({
   /** Screen the row opens (Item for groceries, Meal for meals). */
   to?: RouteName;
   onPress?: () => void;
-  /** Rendered above the row content (e.g. "Best protein per kcal"). */
+  /** Rendered above the row content. */
   badge?: ReactNode;
   highlighted?: boolean;
   /** Replaces the ADD / stepper slot. */
@@ -529,70 +709,91 @@ export function ProductRow({
   style?: StyleProp<ViewStyle>;
 }) {
   const nav = useNav();
+  const inline = priceInline ?? unit === 'kcal';
   return (
     <View style={[styles.productRow, highlighted ? styles.productRowHi : null, style]}>
       {badge}
       <Tap
         accessibilityRole="link"
-        onPress={onPress ?? (() => nav.navigate(to))}
+        onPress={onPress ?? (() => navigateTo(nav, to))}
         style={styles.productLink}
       >
-        <ProductPhoto photo={photo} width={84} height={84} radius={14} />
+        <ProductPhoto photo={photo} width={photoSize} height={photoSize} radius={14} />
         <View style={styles.productBody}>
           <View style={styles.nameRow}>
             <DietMark type={diet} style={styles.mark3} />
             <Text style={styles.name15}>{name}</Text>
           </View>
-          <Text style={[type.small, styles.mt2]}>{meta}</Text>
-          <Text style={[styles.protein, styles.mt2]}>{protein}</Text>
-          <KcalPrice kcal={kcal} unit={unit} price={price} style={styles.mt8} />
+          <KcalLine
+            kcal={kcal}
+            unit={unit}
+            protein={protein}
+            price={inline ? price : undefined}
+            style={styles.mt4}
+          />
+          {inline ? null : (
+            <Text style={type.price} numberOfLines={1}>
+              {price}
+            </Text>
+          )}
+          <View style={[styles.uspLine, inline ? styles.mt4 : null]}>
+            {usp ? <Badge label={usp} tone="usp" /> : null}
+          </View>
         </View>
       </Tap>
       <View style={styles.productAction}>
-        {action ??
-          (productId ? (
-            <CartQty productId={productId} name={name} />
-          ) : (
-            <AddOrStepper initialQty={initialQty} name={name} onChange={onQtyChange} />
-          ))}
+        <QtySlot
+          action={action}
+          productId={productId}
+          name={name}
+          initialQty={initialQty}
+          onQtyChange={onQtyChange}
+        />
       </View>
     </View>
   );
 }
 
-/* ───────────── Dish row (kitchen menu) ───────────── */
+/* ───────────── Dish row (Meals menu) ───────────── */
 
 /**
- * Kitchen menu row: padding 16, gap 16. Name 16/22, 2-line description,
- * kcal + price on one line, protein; 112px photo on the right with the
- * wide ADD / stepper centred under it (top 106).
+ * Meals menu row: padding 16, gap 16. Name 16/22, kcal + protein (mt 8),
+ * price (mt 2), USP chip (mt 10); 112px photo on the right with the wide
+ * ADD / stepper centred under it (top 106).
  */
 export function DishRow({
   photo,
   diet,
   name,
-  description,
   kcal,
+  unit = 'kcal',
   price,
   protein,
+  usp,
   productId,
   initialQty = 0,
   onQtyChange,
+  to = 'Meal',
   onPress,
   action,
 }: {
   photo: Photo;
   diet: Diet;
   name: string;
-  description: string;
+  /** No longer drawn on cards (07.1). */
+  description?: string;
   kcal: number | string;
+  unit?: string;
   price: string;
-  protein: string;
+  protein?: string;
+  /** The one USP chip (Badge tone `usp`). */
+  usp?: string;
   /** Binds ADD / stepper to the cart. Without it the row counts locally. */
   productId?: ProductId;
   initialQty?: number;
   onQtyChange?: (qty: number) => void;
-  /** Defaults to opening Meal. */
+  /** Screen the row opens (Meal). */
+  to?: RouteName;
   onPress?: () => void;
   /** Replaces the ADD / stepper slot. */
   action?: ReactNode;
@@ -602,7 +803,7 @@ export function DishRow({
     <View>
       <Tap
         accessibilityRole="link"
-        onPress={onPress ?? (() => nav.navigate('Meal'))}
+        onPress={onPress ?? (() => navigateTo(nav, to))}
         style={styles.dishLink}
       >
         <View style={styles.dishBody}>
@@ -610,26 +811,309 @@ export function DishRow({
             <DietMark type={diet} style={styles.mark4} />
             <Text style={styles.name16}>{name}</Text>
           </View>
-          <Text style={[type.small, styles.mt4]} numberOfLines={2}>
-            {description}
+          <KcalLine kcal={kcal} unit={unit} protein={protein} style={styles.mt8} />
+          <Text style={[type.price, styles.mt2]} numberOfLines={1}>
+            {price}
           </Text>
-          <KcalPrice inline kcal={kcal} price={price} style={styles.mt10} />
-          <Text style={[styles.protein, styles.mt2]}>{protein}</Text>
+          {usp ? <Badge label={usp} tone="usp" style={styles.mt10} /> : null}
         </View>
         <View style={styles.dishPhotoBox}>
           <ProductPhoto photo={photo} width={112} height={112} radius={14} />
         </View>
       </Tap>
       <View style={styles.dishAction}>
-        {action ??
-          (productId ? (
-            <CartQty productId={productId} name={name} wide />
-          ) : (
-            <AddOrStepperWide initialQty={initialQty} name={name} onChange={onQtyChange} />
-          ))}
+        <QtySlot
+          action={action}
+          productId={productId}
+          name={name}
+          wide
+          initialQty={initialQty}
+          onQtyChange={onQtyChange}
+        />
       </View>
     </View>
   );
+}
+
+/* ───────────── Calorie shelves (07.7) ───────────── */
+
+/** kcal bands. A product sits on a shelf when min ≤ kcal < max. */
+export type Shelf = '0-100' | '100-150' | '150-200' | '200-300' | '300-500' | '500+';
+
+export const SHELVES: { key: Shelf; label: string; min: number; max: number }[] = [
+  { key: '0-100', label: '0–100', min: 0, max: 100 },
+  { key: '100-150', label: '100–150', min: 100, max: 150 },
+  { key: '150-200', label: '150–200', min: 150, max: 200 },
+  { key: '200-300', label: '200–300', min: 200, max: 300 },
+  { key: '300-500', label: '300–500', min: 300, max: 500 },
+  { key: '500+', label: '500+', min: 500, max: Infinity },
+];
+
+const shelfIndex = (shelf: Shelf) => SHELVES.findIndex(s => s.key === shelf);
+
+/** True when `kcal` (per item, or per basis for groceries) is on `shelf`. */
+export function inShelf(kcal: number, shelf: Shelf) {
+  const s = SHELVES[shelfIndex(shelf)];
+  return kcal >= s.min && kcal < s.max;
+}
+
+type ShelfCell = {
+  key: Shelf | 'protein';
+  label: string;
+  a11y: string;
+  span: number;
+};
+
+const SHELF_CELLS: ShelfCell[] = SHELVES.map(s => ({
+  key: s.key,
+  label: s.label,
+  a11y: `${s.label} kcal`,
+  span: 1,
+}));
+
+const HIGH_PROTEIN_CELL: ShelfCell = {
+  key: 'protein',
+  label: 'High protein',
+  a11y: 'High protein',
+  span: 2,
+};
+
+/**
+ * Calorie shelves grid: `columns` equal columns, 8px apart, no row gap.
+ * Each shelf is a 36px pill (14/20 600) in a 44px hit: white with 1px
+ * Line Strong, or — selected — Lime with Ink text and a 16px check.
+ * `highProtein` adds a two-column "High protein" cell (Home). With `link`
+ * the cells are links (Home → Listing); otherwise pick-one buttons.
+ */
+export function ShelfGrid({
+  columns,
+  selected = null,
+  onPress,
+  highProtein = false,
+  link = false,
+  style,
+}: {
+  columns: 3 | 4;
+  selected?: Shelf | null;
+  onPress: (shelf: Shelf | 'protein') => void;
+  highProtein?: boolean;
+  link?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { width } = useWindowDimensions();
+  const col = (width - 40 - (columns - 1) * 8) / columns;
+  const cells = highProtein ? [...SHELF_CELLS, HIGH_PROTEIN_CELL] : SHELF_CELLS;
+  const rows: ShelfCell[][] = [];
+  let used: number = columns;
+  for (const cell of cells) {
+    if (used + cell.span > columns) {
+      rows.push([]);
+      used = 0;
+    }
+    rows[rows.length - 1].push(cell);
+    used += cell.span;
+  }
+  return (
+    <View accessibilityLabel="Calorie shelves" style={[styles.shelfGrid, style]}>
+      {rows.map(row => (
+        <View key={row[0].key} style={styles.shelfRow}>
+          {row.map(cell => {
+            const on = cell.key === selected;
+            return (
+              <Tap
+                key={cell.key}
+                accessibilityRole={link ? 'link' : 'button'}
+                accessibilityLabel={cell.a11y}
+                accessibilityState={link ? undefined : { selected: on }}
+                onPress={() => onPress(cell.key)}
+                style={[styles.shelfHit, { width: cell.span * col + (cell.span - 1) * 8 }]}
+              >
+                <View style={[styles.shelfPill, on ? styles.shelfOn : styles.shelfOff]}>
+                  {on ? (
+                    <Icon name="check" size={16} strokeWidth={2.4} color={colors.ink} />
+                  ) : null}
+                  <Text style={styles.shelfText} numberOfLines={1}>
+                    {cell.label}
+                  </Text>
+                </View>
+              </Tap>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Empty shelf (07.12): "Nothing under 100 kcal yet" · "Try the next shelf
+ * up." and one fix — a secondary button to the neighbouring shelf.
+ */
+export function ShelfEmpty({
+  shelf,
+  onShelf,
+  style,
+}: {
+  shelf: Shelf;
+  onShelf: (shelf: Shelf) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const i = shelfIndex(shelf);
+  const s = SHELVES[i];
+  const up = i < SHELVES.length - 1;
+  const next = SHELVES[up ? i + 1 : i - 1];
+  const title =
+    s.min === 0
+      ? `Nothing under ${s.max} kcal yet`
+      : s.max === Infinity
+        ? `Nothing over ${s.min} kcal yet`
+        : `Nothing in ${s.label} kcal yet`;
+  return (
+    <View style={[styles.empty, style]}>
+      <View style={styles.emptyIcon}>
+        <Icon name="search" size={24} color={colors.ink} />
+      </View>
+      <Text style={[type.h3, styles.emptyTitle]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.emptyHint}>
+        {up ? 'Try the next shelf up.' : 'Try the next shelf down.'}
+      </Text>
+      <Button
+        variant="secondary"
+        label={`See ${next.label} kcal`}
+        onPress={() => onShelf(next.key)}
+        style={styles.emptyButton}
+      />
+    </View>
+  );
+}
+
+/* ───────────── Sort (07.7 · one per shelf) ───────────── */
+
+export type SortKey = 'kcal' | 'protein' | 'price';
+
+const SORTS: { key: SortKey; label: string; icon: IconName; a11y: string }[] = [
+  { key: 'kcal', label: 'Calories', icon: 'arrowUp', a11y: 'Calories, low to high' },
+  { key: 'protein', label: 'Protein', icon: 'arrowDown', a11y: 'Protein, high to low' },
+  { key: 'price', label: 'Price', icon: 'arrowUp', a11y: 'Price, low to high' },
+];
+
+/** Calories low → high, protein high → low, price low → high (stable). */
+export function sortProducts<T extends { kcal: number; price: number; protein?: number }>(
+  list: T[],
+  key: SortKey,
+): T[] {
+  const by = {
+    kcal: (a: T, b: T) => a.kcal - b.kcal,
+    protein: (a: T, b: T) => (b.protein ?? 0) - (a.protein ?? 0),
+    price: (a: T, b: T) => a.price - b.price,
+  }[key];
+  return [...list].sort(by);
+}
+
+/**
+ * Sort control: Lilac track 44 tall, padding 0 4, r12, gap 4. Each option
+ * is a 44px hit with a 36px r9 segment; the active one is white with e1,
+ * Ink, and a 14px arrow for its direction. Inactive options are Ink-2.
+ */
+export function SortControl({
+  value,
+  onChange,
+  style,
+}: {
+  value: SortKey;
+  onChange: (key: SortKey) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View accessibilityLabel="Sort by" style={[styles.sort, style]}>
+      {SORTS.map(s => {
+        const on = s.key === value;
+        return (
+          <Tap
+            key={s.key}
+            accessibilityLabel={on ? s.a11y : s.label}
+            accessibilityState={{ selected: on }}
+            pressScale={1}
+            onPress={() => onChange(s.key)}
+            style={styles.sortHit}
+          >
+            <View style={[styles.sortSeg, on ? styles.sortSegOn : null]}>
+              <Text
+                style={[styles.sortText, { color: on ? colors.ink : colors.ink2 }]}
+                numberOfLines={1}
+              >
+                {s.label}
+              </Text>
+              {on ? (
+                <Icon name={s.icon} size={14} strokeWidth={2.2} color={colors.ink} />
+              ) : null}
+            </View>
+          </Tap>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "Sort" label (13/18 600 Ink-3) + the sort control, as under the shelves. */
+export function SortRow({
+  value,
+  onChange,
+  style,
+}: {
+  value: SortKey;
+  onChange: (key: SortKey) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.sortRow, style]}>
+      <Text style={styles.sortLabel} importantForAccessibility="no">
+        Sort
+      </Text>
+      <SortControl value={value} onChange={onChange} />
+    </View>
+  );
+}
+
+/* ───────────── Opening Listing / Meals menu on a shelf or category ───────────── */
+
+// Listing and Menu take no route params, so the shelf or category a link
+// opens them on is handed over here and read once when the screen focuses.
+
+export type ListingIntent = { shelf: Shelf | null; sort?: SortKey };
+
+let listingIntent: ListingIntent | null = null;
+
+/** Opens Listing on a calorie shelf (and optionally a sort). */
+export function openListing(nav: Nav, intent: ListingIntent) {
+  listingIntent = intent;
+  nav.navigate('Listing');
+}
+
+/** Listing: the shelf it was just opened on (once), or null. */
+export function takeListingIntent(): ListingIntent | null {
+  const i = listingIntent;
+  listingIntent = null;
+  return i;
+}
+
+export type MenuCategory = 'breakfast' | 'bowls' | 'wraps' | 'snacks';
+
+let menuIntent: MenuCategory | null = null;
+
+/** Opens the Meals menu on a category. */
+export function openMenu(nav: Nav, category: MenuCategory) {
+  menuIntent = category;
+  nav.navigate('Menu');
+}
+
+/** Menu: the category it was just opened on (once), or null. */
+export function takeMenuIntent(): MenuCategory | null {
+  const c = menuIntent;
+  menuIntent = null;
+  return c;
 }
 
 const styles = StyleSheet.create({
@@ -643,6 +1127,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pillText: { ...ff('body', 500), fontSize: 14, lineHeight: 20 },
+
+  /* diet pill */
+  dietPill: {
+    height: 36,
+    paddingLeft: 12,
+    paddingRight: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dietPillPlain: { backgroundColor: colors.surface, borderColor: colors.lineStrong },
   dietText: { ...ff('body', 600), fontSize: 13, lineHeight: 18 },
 
   /* home header */
@@ -670,11 +1167,11 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 999,
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...ff('body', 700), fontSize: 14, color: colors.forestInk },
+  avatarText: { ...ff('body', 700), fontSize: 14, color: colors.ink },
 
   /* search link */
   search: {
@@ -690,13 +1187,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  searchText: { fontSize: 15, lineHeight: 22, color: colors.ink3 },
+  searchText: { flexShrink: 1, fontSize: 15, lineHeight: 22, color: colors.ink3 },
 
   /* shop segmented */
   shop: { marginTop: 12, marginHorizontal: 20 },
 
-  /* kcal + price */
+  /* kcal lines */
   kpInline: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  kcalLine: { flexDirection: 'row', alignItems: 'baseline' },
+  protein: {
+    flexShrink: 1,
+    ...ff('body', 700),
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
+  },
+  ml8: { marginLeft: 8 },
+  ml12: { marginLeft: 12 },
 
   /* wide ADD */
   addHit: { height: 44, justifyContent: 'center' },
@@ -705,7 +1212,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: colors.forestInk,
+    borderColor: colors.ink,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -715,7 +1222,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     letterSpacing: em(0.04, 13),
-    color: colors.forestInk,
+    color: colors.ink,
   },
 
   /* shared name / text bits */
@@ -724,7 +1231,6 @@ const styles = StyleSheet.create({
   mark4: { marginTop: 4 },
   name15: { ...ff('body', 600), fontSize: 15, lineHeight: 20, flexShrink: 1 },
   name16: { ...ff('body', 600), fontSize: 16, lineHeight: 22, flexShrink: 1 },
-  protein: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.proteinBlue },
   mt2: { marginTop: 2 },
   mt4: { marginTop: 4 },
   mt8: { marginTop: 8 },
@@ -748,6 +1254,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingHorizontal: 12,
     paddingBottom: 12,
+  },
+  mealPriceRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -762,9 +1270,10 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     borderRadius: 18,
   },
-  productRowHi: { borderColor: colors.turmeric },
+  productRowHi: { borderColor: colors.violet },
   productLink: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   productBody: { flex: 1, minWidth: 0 },
+  uspLine: { height: 44, flexDirection: 'row', alignItems: 'center' },
   productAction: { position: 'absolute', right: 12, bottom: 12 },
 
   /* dish row */
@@ -779,4 +1288,75 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
   },
+
+  /* calorie shelves */
+  shelfGrid: { paddingHorizontal: 20 },
+  shelfRow: { flexDirection: 'row', gap: 8 },
+  shelfHit: { height: 44, justifyContent: 'center' },
+  shelfPill: {
+    height: 36,
+    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  shelfOff: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+  },
+  shelfOn: { backgroundColor: colors.lime },
+  shelfText: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.ink },
+
+  /* empty shelf */
+  empty: { paddingVertical: 28, paddingHorizontal: 20, alignItems: 'center' },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: colors.lilac,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { marginTop: 14, textAlign: 'center' },
+  emptyHint: {
+    marginTop: 6,
+    maxWidth: 260,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.ink2,
+    textAlign: 'center',
+  },
+  emptyButton: { marginTop: 16, paddingHorizontal: 20, alignSelf: 'center' },
+
+  /* sort */
+  sortRow: {
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sortLabel: { ...ff('body', 600), fontSize: 13, lineHeight: 18, color: colors.ink3 },
+  sort: {
+    flex: 1,
+    minWidth: 0,
+    height: 44,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    backgroundColor: colors.lilac,
+    flexDirection: 'row',
+    gap: 4,
+  },
+  sortHit: { flex: 1, minWidth: 0, height: 44, paddingVertical: 4 },
+  sortSeg: {
+    height: 36,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  sortSegOn: { backgroundColor: colors.surface, boxShadow: shadows.e1 },
+  sortText: { ...ff('body', 600), fontSize: 14, lineHeight: 20 },
 });

@@ -100,28 +100,12 @@ export default function SignInStatesScreen() {
           </View>
         </StateSection>
 
-        <StateSection label="EMAIL · INVALID">
-          <TextField
-            label="Email address"
-            containerStyle={styles.fieldTop}
-            defaultValue="aarav@example"
-            keyboardType="email-address"
-            autoComplete="email"
-            textContentType="emailAddress"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Email address"
-            error="Enter a valid email, like name@example.com"
-            style={styles.input}
-          />
-        </StateSection>
-
         <StateSection label="LOCATION · PERMISSION OFF">
           <View style={styles.banner} accessibilityLiveRegion="polite">
-            <Icon name="pinOff" size={20} color={colors.chili} />
+            <Icon name="pinOff" size={20} color={colors.violetDeep} />
             <View style={styles.bannerBody}>
               <Text style={styles.bannerTitle}>
-                Location is off — search your area instead
+                Location is off. Search instead?
               </Text>
               <Tap
                 accessibilityRole="link"
@@ -225,7 +209,7 @@ function CodeInput({
   );
 }
 
-/** 20px spinner · white 35% ring, Turmeric arc. */
+/** 20px spinner · white 35% ring, white arc (on the Violet button). */
 function SpinnerArt() {
   return (
     <Svg width={20} height={20} viewBox="0 0 24 24">
@@ -241,7 +225,7 @@ function SpinnerArt() {
       <Path
         d="M12 3a9 9 0 0 1 9 9"
         fill="none"
-        stroke={colors.turmeric}
+        stroke="#FFFFFF"
         strokeWidth={2.5}
         strokeLinecap="round"
       />
@@ -265,11 +249,11 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: colors.line,
   },
-  prefixText: { ...ff('body', 600), fontSize: 16, color: colors.forestInk },
+  prefixText: { ...ff('body', 600), fontSize: 16, color: colors.ink },
   busy: {
     height: 52,
     borderRadius: 14,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.violet,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -292,7 +276,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  codeDigit: { ...ff('display', 700), fontSize: 22, color: colors.forestInk },
+  codeDigit: { ...ff('display', 700), fontSize: 22, color: colors.ink },
   codeInput: {
     position: 'absolute',
     top: 0,
@@ -329,7 +313,7 @@ const styles = StyleSheet.create({
   resendButtonText: {
     ...ff('body', 600),
     fontSize: 14,
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   banner: {
     flexDirection: 'row',
@@ -339,20 +323,20 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 14,
-    backgroundColor: colors.chiliMist,
+    backgroundColor: colors.lilac,
   },
   bannerBody: { flex: 1, minWidth: 0 },
   bannerTitle: {
     ...ff('body', 600),
     fontSize: 14,
     lineHeight: 20,
-    color: colors.chili,
+    color: colors.ink,
   },
   bannerLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   bannerLinkText: {
     ...ff('body', 600),
     fontSize: 14,
-    color: colors.chili,
+    color: colors.violetDeep,
     textDecorationLine: 'underline',
   },
   search: {

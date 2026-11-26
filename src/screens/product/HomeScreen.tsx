@@ -6,30 +6,35 @@ import {
   BottomNav,
   Divider,
   Icon,
-  PhotoPlaceholder,
-  Rating,
   Screen,
   SectionHeader,
   Span,
   Tap,
   Text,
-  type BadgeTone,
+  type IconName,
 } from '../../components';
-import type { ProductId } from '../../state/cart';
 import { useNav } from '../../navigation/types';
+import { DAY_EATEN, groupDigits } from '../../state/cart';
+import { useAuth } from '../../auth/AuthProvider';
+import { useGoal } from '../../state/goal';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
 import {
   HomeHeader,
   MealCard,
-  PillChip,
   SearchBarLink,
+  ShelfGrid,
   ShopCartBar,
   ShopSegmented,
-  type Diet,
-  type Photo,
+  openListing,
+  openMenu,
+  productCard,
+  type MenuCategory,
 } from './parts';
+
+/** Protein eaten so far today (design sample: 41 of 120 g). */
+const DAY_PROTEIN = 41;
 
 /** 2.1 Home · Meals — design file: Product-Home.dc.html */
 export default function HomeScreen() {
@@ -45,7 +50,6 @@ export default function HomeScreen() {
       {/* Picked for your goal */}
       <View style={styles.picked}>
         <SectionHeader
-          eyebrow="Most protein per kcal"
           title="Picked for your goal"
           action="See all"
           onAction={() => nav.navigate('Listing')}
@@ -57,52 +61,40 @@ export default function HomeScreen() {
           contentContainerStyle={styles.railContent}
         >
           {PICKS.map(p => (
-            <MealCard key={p.name} {...p} />
+            <MealCard key={p.productId} {...p} />
           ))}
         </ScrollView>
       </View>
 
-      {/* Browse */}
-      <View style={styles.browse}>
-        <Text style={[type.h3, styles.browseTitle]} accessibilityRole="header">
-          Browse
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipRail}
-          contentContainerStyle={styles.chipRailContent}
-        >
-          {BROWSE.map(b => (
-            <PillChip
-              key={b.label}
-              label={b.label}
-              accessibilityRole="link"
-              accessibilityLabel={b.a11y}
-              padLeft={b.icon ? 12 : 14}
-              left={
-                b.icon ? (
-                  <Icon name={b.icon} size={16} color={colors.turmericDeep} />
-                ) : undefined
-              }
-              onPress={() => nav.navigate('Listing')}
-            />
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Kitchens near you */}
-      <View style={styles.kitchens}>
-        <SectionHeader
-          title="Kitchens near you"
-          action="See all"
-          onAction={() => nav.navigate('Listing')}
+      {/* Calorie shelves */}
+      <View style={styles.section}>
+        <SectionHeader title="Calorie shelves" />
+        <ShelfGrid
+          columns={4}
+          highProtein
+          link
+          style={styles.shelves}
+          onPress={key =>
+            openListing(
+              nav,
+              key === 'protein' ? { shelf: null, sort: 'protein' } : { shelf: key },
+            )
+          }
         />
-        <View style={styles.kitchenCard}>
-          {KITCHENS.map((k, i) => (
-            <Fragment key={k.name}>
+      </View>
+
+      {/* Browse meals */}
+      <View style={styles.section}>
+        <SectionHeader
+          title="Browse meals"
+          action="See all"
+          onAction={() => nav.navigate('Menu')}
+        />
+        <View style={styles.browseCard}>
+          {BROWSE.map((b, i) => (
+            <Fragment key={b.name}>
               {i > 0 ? <Divider inset={16} /> : null}
-              <KitchenRow {...k} />
+              <BrowseRow {...b} />
             </Fragment>
           ))}
         </View>
@@ -111,46 +103,96 @@ export default function HomeScreen() {
   );
 }
 
-/* ───────────── Today's calories ───────────── */
+/* ───────────── Today's calories (07.10) ───────────── */
+
+const RING = 64;
+const RING_R = 27;
+const RING_C = 2 * Math.PI * RING_R;
 
 function GoalCard() {
   const nav = useNav();
+  const { target, macros } = useGoal();
+  const { me } = useAuth();
+  // "Lose weight · 0.5 kg/week" → "Lose weight"
+  const goalName = me ? me.summary.goal?.split(' · ')[0] ?? 'Set a goal' : 'Lose weight';
+  const left = Math.max(0, target - DAY_EATEN);
+  const pct = Math.round((DAY_EATEN / target) * 100);
   return (
     <View accessibilityLabel="Today's calories" style={styles.goal}>
-      <Text style={styles.goalEyebrow}>Your goal · Lose weight</Text>
-      <View style={styles.goalRow}>
-        <Text style={styles.goalNumber}>1,020</Text>
-        <Text style={styles.goalLeft}>kcal left today</Text>
-      </View>
+      {/* Day ring: over 100% it is simply full */}
       <View
-        accessibilityRole="progressbar"
-        accessibilityLabel="Calories eaten today"
-        accessibilityValue={{ min: 0, max: 100, now: 36 }}
-        style={styles.track}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${pct}% of today's ${groupDigits(target)} kcal eaten`}
+        style={styles.ring}
       >
-        <View style={styles.fill} />
+        <Svg width={RING} height={RING} viewBox="0 0 64 64">
+          <Circle
+            cx={32}
+            cy={32}
+            r={RING_R}
+            fill="none"
+            stroke={colors.white14}
+            strokeWidth={7}
+          />
+          <Circle
+            cx={32}
+            cy={32}
+            r={RING_R}
+            fill="none"
+            stroke={colors.lime}
+            strokeWidth={7}
+            strokeLinecap="round"
+            strokeDasharray={[(RING_C * Math.min(100, pct)) / 100, RING_C]}
+            transform="rotate(-90 32 32)"
+          />
+        </Svg>
+        <View style={styles.ringLabel}>
+          <Text style={styles.ringText}>{pct}%</Text>
+        </View>
       </View>
-      <View style={styles.goalFoot}>
-        <Text style={styles.goalMeta} numberOfLines={1}>
-          580 eaten · 1,600 target · 36% eaten
-        </Text>
-        <Tap
-          accessibilityRole="link"
-          onPress={() => nav.navigate('Goal')}
-          style={styles.editGoal}
-        >
-          <Text style={styles.editGoalText}>Edit goal</Text>
-          <Icon name="chevronRight" size={16} color={colors.turmeric} />
-        </Tap>
+
+      <View style={styles.goalBody}>
+        <Text style={styles.goalEyebrow}>{`Your goal · ${goalName}`}</Text>
+        <View style={styles.goalRow}>
+          <Text style={styles.goalNumber}>{groupDigits(left)}</Text>
+          <Text style={styles.goalLeft} numberOfLines={1}>
+            kcal left today
+          </Text>
+        </View>
+        <View style={styles.goalFoot}>
+          <View style={styles.goalStats}>
+            <Text style={styles.goalMeta} numberOfLines={1}>
+              {groupDigits(DAY_EATEN)} / {groupDigits(target)} kcal
+            </Text>
+            <Text style={[styles.goalMeta, styles.goalProtein]} numberOfLines={1}>
+              {DAY_PROTEIN} / {macros.protein} g protein
+            </Text>
+          </View>
+          <Tap
+            accessibilityRole="link"
+            onPress={() => nav.navigate('Goal')}
+            style={styles.editGoal}
+          >
+            <Text style={styles.editGoalText}>Edit goal</Text>
+            <Icon name="chevronRight" size={16} color={colors.lime} />
+          </Tap>
+        </View>
       </View>
     </View>
   );
 }
 
-/* ───────────── Profile 40% nudge ───────────── */
+/* ───────────── Profile 40% nudge (07.8) ───────────── */
 
 function ProfileNudge() {
   const nav = useNav();
+  const { me } = useAuth();
+  const percent = me?.completion.percent ?? 40;
+  if (percent >= 100) {
+    return null; // nothing left to add
+  }
+  const c = 2 * Math.PI * 11;
   return (
     <Tap
       accessibilityRole="link"
@@ -158,51 +200,48 @@ function ProfileNudge() {
       style={styles.nudge}
     >
       <Svg width={28} height={28} viewBox="0 0 28 28">
-        <Circle cx={14} cy={14} r={11} fill="none" stroke={colors.stone} strokeWidth={4} />
+        <Circle cx={14} cy={14} r={11} fill="none" stroke={colors.lilac} strokeWidth={4} />
         <Circle
           cx={14}
           cy={14}
           r={11}
           fill="none"
-          stroke={colors.turmeric}
+          stroke={colors.violet}
           strokeWidth={4}
           strokeLinecap="round"
-          strokeDasharray={[27.65, 69.12]}
+          strokeDasharray={[(percent / 100) * c, c]}
           transform="rotate(-90 14 14)"
         />
       </Svg>
       <Text style={styles.nudgeText} numberOfLines={1}>
-        <Span style={styles.bold}>Profile 40%</Span>
-        <Span style={styles.ink2}> · get your exact calorie target</Span>
+        <Span style={styles.bold}>{`Profile ${percent}%`}</Span>
+        <Span style={styles.ink2}> · get your exact target</Span>
       </Text>
       <Icon name="chevronRight" size={16} color={colors.ink3} />
     </Tap>
   );
 }
 
-/* ───────────── Kitchen row ───────────── */
+/* ───────────── Browse meals row ───────────── */
 
-type Kitchen = {
-  logo: 'warm' | 'green';
-  name: string;
-  rating: string;
-  time: string;
-  tagline: string;
-};
+type Browse = { icon: IconName; name: string; sub: string; category: MenuCategory };
 
-function KitchenRow({ logo, name, rating, time, tagline }: Kitchen) {
+function BrowseRow({ icon, name, sub, category }: Browse) {
   const nav = useNav();
   return (
     <Tap
       accessibilityRole="link"
-      onPress={() => nav.navigate('Kitchen')}
-      style={styles.kitchenRow}
+      onPress={() => openMenu(nav, category)}
+      style={styles.browseRow}
     >
-      <PhotoPlaceholder tone={logo} label="[logo]" style={styles.kitchenLogo} />
-      <View style={styles.kitchenBody}>
-        <Text style={styles.kitchenName}>{name}</Text>
-        <Rating value={rating} meta={time} style={styles.mt2} />
-        <Text style={styles.kitchenTag}>{tagline}</Text>
+      <View style={styles.browseIcon}>
+        <Icon name={icon} size={22} strokeWidth={1.75} color={colors.ink2} />
+      </View>
+      <View style={styles.browseBody}>
+        <Text style={styles.browseName}>{name}</Text>
+        <Text style={styles.browseSub} numberOfLines={1}>
+          {sub}
+        </Text>
       </View>
       <Icon name="chevronRight" size={20} color={colors.ink3} />
     </Tap>
@@ -211,96 +250,20 @@ function KitchenRow({ logo, name, rating, time, tagline }: Kitchen) {
 
 /* ───────────── Data (as drawn) ───────────── */
 
-const PICKS: {
-  photo: Photo;
-  badge: { label: string; tone: BadgeTone };
-  diet: Diet;
-  name: string;
-  meta: string;
-  kcal: number;
-  price: string;
-  productId: ProductId;
-}[] = [
-  {
-    photo: images.eggsCarton,
-    badge: { label: '24 g protein', tone: 'protein' },
-    diet: 'nonveg',
-    name: 'Egg white veggie omelette',
-    meta: 'Protein Pot · Contains egg',
-    kcal: 260,
-    price: '₹179',
-    productId: 'omelette',
-  },
-  {
-    photo: 'warm',
-    badge: { label: '28 g protein', tone: 'protein' },
-    diet: 'veg',
-    name: 'Paneer tikka millet bowl',
-    meta: 'Green Fork Kitchen',
-    kcal: 420,
-    price: '₹249',
-    productId: 'paneer',
-  },
-  {
-    photo: 'green',
-    badge: { label: 'Lightest · 180 kcal', tone: 'kcal' },
-    diet: 'veg',
-    name: 'Moong sprout chaat',
-    meta: 'Millet Mama',
-    kcal: 180,
-    price: '₹149',
-    productId: 'chaat',
-  },
-  {
-    photo: images.berryMuesliBowl,
-    badge: { label: 'No added sugar', tone: 'leaf' },
-    diet: 'veg',
-    name: 'Berry muesli yogurt bowl',
-    meta: 'Green Fork Kitchen',
-    kcal: 340,
-    price: '₹199',
-    productId: 'berryBowl',
-  },
+const PICKS = [
+  productCard('omelette', images.eggsCarton),
+  productCard('paneer'),
+  productCard('chaat', 'warm'),
+  productCard('berryBowl'),
 ];
 
-const BROWSE: { label: string; icon?: 'target'; a11y?: string }[] = [
-  { label: 'Under 300 kcal' },
-  { label: '300–500 kcal', icon: 'target', a11y: '300–500 kcal, fits your goal' },
-  { label: '500+ kcal' },
-  { label: 'High protein' },
-  { label: 'Salads & bowls' },
-  { label: 'Breakfast' },
-  { label: 'Millet meals' },
-  { label: 'Soups & light' },
-  { label: 'Egg dishes' },
-];
-
-const KITCHENS: Kitchen[] = [
-  {
-    logo: 'green',
-    name: 'Green Fork Kitchen',
-    rating: '4.5',
-    time: '25 min',
-    tagline: 'Every dish under 550 kcal',
-  },
-  {
-    logo: 'warm',
-    name: 'Protein Pot',
-    rating: '4.3',
-    time: '30 min',
-    tagline: '30 g+ protein bowls',
-  },
-  {
-    logo: 'green',
-    name: 'Millet Mama',
-    rating: '4.6',
-    time: '20 min',
-    tagline: 'Millet-first home food',
-  },
+const BROWSE: Browse[] = [
+  { icon: 'sun', name: 'Breakfast', sub: '8 dishes · from 180 kcal', category: 'breakfast' },
+  { icon: 'bowl', name: 'Bowls', sub: '12 dishes · from 310 kcal', category: 'bowls' },
+  { icon: 'apple', name: 'Snacks', sub: '9 dishes · under 200 kcal', category: 'snacks' },
 ];
 
 const styles = StyleSheet.create({
-  mt2: { marginTop: 2 },
   bold: ff('body', 700),
   ink2: { color: colors.ink2 },
 
@@ -308,31 +271,39 @@ const styles = StyleSheet.create({
   goal: {
     marginTop: 16,
     marginHorizontal: 20,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     borderRadius: 20,
     padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
   },
-  goalEyebrow: { ...type.eyebrow, color: colors.turmeric },
-  goalRow: { marginTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  ring: { width: RING, height: RING },
+  ringLabel: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringText: { ...ff('display', 800), fontSize: 15, lineHeight: 18, color: '#FFFFFF' },
+  goalBody: { flex: 1, minWidth: 0 },
+  goalEyebrow: { ...type.eyebrow, color: colors.lime },
+  goalRow: { marginTop: 2, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   goalNumber: { ...type.numeralL, color: '#FFFFFF' },
-  goalLeft: { fontSize: 14, lineHeight: 20, color: colors.onDarkMuted },
-  track: {
-    marginTop: 10,
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: colors.white14,
-    overflow: 'hidden',
-  },
-  fill: { width: '36%', height: 8, borderRadius: 999, backgroundColor: colors.turmeric },
+  goalLeft: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: colors.onDarkMuted },
   goalFoot: {
-    marginTop: 10,
-    height: 20,
+    marginTop: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  goalMeta: { flexShrink: 1, fontSize: 12, lineHeight: 16, color: colors.onDarkMuted },
+  goalStats: { flexShrink: 1, minWidth: 0 },
+  goalMeta: { fontSize: 12, lineHeight: 16, color: colors.onDarkMuted },
+  goalProtein: { ...ff('body', 600), color: '#FFFFFF' },
   editGoal: {
     flexShrink: 0,
     flexDirection: 'row',
@@ -343,7 +314,7 @@ const styles = StyleSheet.create({
     marginVertical: -12,
     marginHorizontal: -8,
   },
-  editGoalText: { ...ff('body', 600), fontSize: 13, lineHeight: 20, color: colors.turmeric },
+  editGoalText: { ...ff('body', 600), fontSize: 13, lineHeight: 20, color: colors.lime },
 
   /* profile nudge */
   nudge: {
@@ -367,15 +338,10 @@ const styles = StyleSheet.create({
   rail: { marginTop: 12, flexGrow: 0 },
   railContent: { paddingHorizontal: 20, gap: 12 },
 
-  /* browse */
-  browse: { marginTop: 28 },
-  browseTitle: { paddingHorizontal: 20 },
-  chipRail: { marginTop: 8, flexGrow: 0 },
-  chipRailContent: { paddingHorizontal: 20, gap: 8 },
-
-  /* kitchens */
-  kitchens: { marginTop: 28 },
-  kitchenCard: {
+  /* shelves, browse */
+  section: { marginTop: 28 },
+  shelves: { marginTop: 8 },
+  browseCard: {
     marginTop: 12,
     marginHorizontal: 20,
     backgroundColor: colors.surface,
@@ -384,21 +350,28 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
   },
-  kitchenRow: {
+  browseRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 16,
   },
-  kitchenLogo: { width: 56, height: 56, borderRadius: 14 },
-  kitchenBody: { flex: 1, minWidth: 0 },
-  kitchenName: { ...ff('body', 600), fontSize: 15, lineHeight: 20 },
-  kitchenTag: {
+  browseIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.lilac,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  browseBody: { flex: 1, minWidth: 0 },
+  browseName: { ...ff('body', 600), fontSize: 15, lineHeight: 20 },
+  browseSub: {
     marginTop: 2,
     ...ff('body', 600),
     fontSize: 13,
     lineHeight: 18,
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
 });

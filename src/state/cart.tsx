@@ -8,6 +8,8 @@ import {
 } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import { images } from '../assets/images';
+import type { Diet } from '../theme/colors';
+import { macrosFor, useGoal } from './goal';
 
 /**
  * Cart state shared by Cart, Checkout, Tracking and the shop cart bars.
@@ -15,7 +17,8 @@ import { images } from '../assets/images';
  * every total on screen is derived here so they always agree.
  */
 
-export type Diet = 'veg' | 'nonveg';
+/** Diet mark of a product (07.2): egg dishes get the Egg mark. */
+export type { Diet };
 
 type PortionValues = { kcal: number; price: number; protein: number };
 
@@ -28,6 +31,8 @@ export type ProductId =
   | 'upma'
   | 'pancakes'
   | 'khichdi'
+  | 'eggWrap'
+  | 'rajmaBowl'
   | 'yogurt'
   | 'eggs'
   | 'sprouts'
@@ -50,7 +55,10 @@ export type Product = {
   kcal: number;
   unit?: string;
   price: number;
+  /** g protein. Meals: per item. Groceries: per the `unit` basis (per 100 g, per egg). */
   protein?: number;
+  /** The card's one USP chip (07.5): two to three words, never protein. */
+  usp?: string;
   /** Shows the "Edit" portion link (→ Meal). */
   editable?: boolean;
   /** Lighter portion offered by "Swap & save" (Meal screen: Light). */
@@ -72,14 +80,15 @@ export const PRODUCTS: Product[] = [
     price: 249,
     protein: 28,
     editable: true,
-    light: { kcal: 330, price: 229, protein: 26 },
+    light: { kcal: 330, price: 229, protein: 24 },
     shortName: 'paneer bowl',
+    usp: 'Gluten-free',
   },
   {
     id: 'omelette',
     kind: 'meal',
     name: 'Egg white veggie omelette',
-    diet: 'nonveg',
+    diet: 'egg',
     image: images.eggsThumb,
     photoLabel: 'Egg white veggie omelette',
     meta: 'Protein Pot · Contains egg',
@@ -87,6 +96,7 @@ export const PRODUCTS: Product[] = [
     kcal: 260,
     price: 179,
     protein: 24,
+    usp: 'Low fat',
   },
   {
     id: 'chaat',
@@ -100,6 +110,7 @@ export const PRODUCTS: Product[] = [
     kcal: 180,
     price: 149,
     protein: 11,
+    usp: 'Lightest',
   },
   {
     id: 'berryBowl',
@@ -113,6 +124,7 @@ export const PRODUCTS: Product[] = [
     kcal: 340,
     price: 199,
     protein: 14,
+    usp: 'No added sugar',
   },
   {
     id: 'hummusBowl',
@@ -124,7 +136,8 @@ export const PRODUCTS: Product[] = [
     kitchen: 'Green Fork Kitchen',
     kcal: 390,
     price: 229,
-    protein: 15,
+    protein: 13,
+    usp: 'High fibre',
   },
   {
     id: 'upma',
@@ -136,7 +149,8 @@ export const PRODUCTS: Product[] = [
     kitchen: 'Green Fork Kitchen',
     kcal: 280,
     price: 149,
-    protein: 9,
+    protein: 8,
+    usp: 'Whole grains',
   },
   {
     id: 'pancakes',
@@ -148,7 +162,8 @@ export const PRODUCTS: Product[] = [
     kitchen: 'Green Fork Kitchen',
     kcal: 330,
     price: 189,
-    protein: 10,
+    protein: 9,
+    usp: 'No refined sugar',
   },
   {
     id: 'khichdi',
@@ -161,6 +176,34 @@ export const PRODUCTS: Product[] = [
     kcal: 310,
     price: 169,
     protein: 12,
+    usp: 'High fibre',
+  },
+  {
+    id: 'eggWrap',
+    kind: 'meal',
+    name: 'Masala egg bhurji wrap',
+    diet: 'egg',
+    image: images.eggsThumb,
+    photoLabel: 'Masala egg bhurji wrap',
+    meta: 'Protein Pot',
+    kitchen: 'Protein Pot',
+    kcal: 380,
+    price: 209,
+    protein: 26,
+    usp: 'Whole wheat',
+  },
+  {
+    id: 'rajmaBowl',
+    kind: 'meal',
+    name: 'Rajma quinoa bowl',
+    diet: 'veg',
+    photoLabel: 'Rajma quinoa bowl, photo coming soon',
+    meta: 'Green Fork Kitchen',
+    kitchen: 'Green Fork Kitchen',
+    kcal: 450,
+    price: 229,
+    protein: 19,
+    usp: 'High fibre',
   },
   {
     id: 'yogurt',
@@ -173,18 +216,22 @@ export const PRODUCTS: Product[] = [
     kcal: 95,
     unit: 'kcal/100 g',
     price: 180,
+    protein: 9,
+    usp: 'Probiotic',
   },
   {
     id: 'eggs',
     kind: 'grocery',
     name: 'Pasture-raised eggs',
-    diet: 'nonveg',
-    image: images.eggsThumb,
+    diet: 'egg',
+    image: images.eggsCarton,
     photoLabel: 'Pasture-raised eggs',
     meta: '6 pcs · 420 kcal pack',
     kcal: 70,
     unit: 'kcal/egg',
     price: 120,
+    protein: 6,
+    usp: 'Farm fresh',
   },
   {
     id: 'sprouts',
@@ -197,6 +244,8 @@ export const PRODUCTS: Product[] = [
     kcal: 60,
     unit: 'kcal/100 g',
     price: 45,
+    protein: 5,
+    usp: 'High fibre',
   },
   {
     id: 'muesli',
@@ -209,6 +258,8 @@ export const PRODUCTS: Product[] = [
     kcal: 152,
     unit: 'kcal/serving',
     price: 349,
+    protein: 4,
+    usp: 'High fibre',
   },
   {
     id: 'muesli750',
@@ -221,6 +272,8 @@ export const PRODUCTS: Product[] = [
     kcal: 152,
     unit: 'kcal/serving',
     price: 599,
+    protein: 4,
+    usp: 'High fibre',
   },
   {
     id: 'muesli1kg',
@@ -233,6 +286,8 @@ export const PRODUCTS: Product[] = [
     kcal: 152,
     unit: 'kcal/serving',
     price: 749,
+    protein: 4,
+    usp: 'High fibre',
   },
   {
     id: 'blueberries',
@@ -245,6 +300,8 @@ export const PRODUCTS: Product[] = [
     kcal: 57,
     unit: 'kcal/100 g',
     price: 299,
+    protein: 0.7,
+    usp: 'Lightest',
   },
 ];
 
@@ -252,6 +309,7 @@ export const PRODUCTS: Product[] = [
 export const ADD_ON_IDS: ProductId[] = ['chaat', 'blueberries'];
 
 // Today, from the user's goal (Lose weight · 1,600 kcal, 120 g protein).
+// The live target comes from the goal store; these are the design's defaults.
 export const DAY_TARGET = 1600;
 export const DAY_EATEN = 580;
 export const PROTEIN_TARGET = 120;
@@ -346,10 +404,18 @@ export type Totals = {
   platform: number;
   gst: number;
   toPay: number;
+  /** Today's calorie target (the user's goal). */
+  dayTarget: number;
+  /** Today's protein target, from the same 30% split. */
+  proteinTarget: number;
   /** % of today's target this order adds. */
   dayPct: number;
   /** kcal left today after this order; negative when over. */
   dayLeft: number;
+  /** Eaten today + this order's meals (the day ring: 580 + 680 = 1,260). */
+  dayTotal: number;
+  /** dayTotal as a % of today's target (79%); can pass 100. */
+  dayTotalPct: number;
   proteinPct: number;
 };
 
@@ -368,6 +434,7 @@ export function computeTotals(
   qty: Record<string, number>,
   light: Record<string, boolean>,
   couponCode: string | null,
+  dayTarget: number = DAY_TARGET,
 ): Totals {
   const lines: CartLine[] = PRODUCTS.filter(p => (qty[p.id] ?? 0) > 0).map(
     product => {
@@ -394,6 +461,7 @@ export function computeTotals(
   const mealKcal = sum(meals, l => l.qty * l.kcal);
   const protein = sum(meals, l => l.qty * l.protein);
   const itemTotal = sum(lines, l => l.qty * l.price);
+  const proteinTarget = macrosFor(dayTarget).protein;
 
   const coupon = COUPONS.find(c => c.code === couponCode) ?? null;
   const couponShortfall = coupon ? Math.max(0, coupon.minOrder - itemTotal) : 0;
@@ -423,9 +491,13 @@ export function computeTotals(
     platform: PLATFORM_FEE,
     gst,
     toPay,
-    dayPct: Math.round((mealKcal / DAY_TARGET) * 100),
-    dayLeft: DAY_TARGET - DAY_EATEN - mealKcal,
-    proteinPct: Math.round((protein / PROTEIN_TARGET) * 100),
+    dayTarget,
+    proteinTarget,
+    dayPct: Math.round((mealKcal / dayTarget) * 100),
+    dayLeft: dayTarget - DAY_EATEN - mealKcal,
+    dayTotal: DAY_EATEN + mealKcal,
+    dayTotalPct: Math.round(((DAY_EATEN + mealKcal) / dayTarget) * 100),
+    proteinPct: Math.round((protein / proteinTarget) * 100),
   };
 }
 
@@ -471,10 +543,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [qty, setQtyState] = useState(INITIAL_QTY);
   const [light, setLightState] = useState<Record<string, boolean>>({});
   const [couponCode, setCouponCode] = useState<string | null>(null);
+  const { target } = useGoal();
 
   const totals = useMemo(
-    () => computeTotals(qty, light, couponCode),
-    [qty, light, couponCode],
+    () => computeTotals(qty, light, couponCode, target),
+    [qty, light, couponCode, target],
   );
 
   const setQty = useCallback((id: string, q: number) => {

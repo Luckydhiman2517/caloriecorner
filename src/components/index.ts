@@ -3,8 +3,10 @@ export { Tap } from './Tap';
 export { Icon, type IconName } from './Icon';
 export { AppMark, Wordmark, LogoPill } from './Logo';
 export { Button, TextLink, IconCircleButton, Spinner } from './Button';
-export { Badge, DietMark, Kcal, Rating, type BadgeTone } from './Badge';
+export { Badge, DietMark, DIET_LABEL, Kcal, Rating, type BadgeTone } from './Badge';
 export { Chip } from './Chip';
+export { ConfirmDialog } from './ConfirmDialog';
+export { FoodLoader, GlobalLoader, useBusyOverlay } from './FoodLoader';
 export { Stepper, AddButton, AddOrStepper } from './Stepper';
 export {
   Segmented,

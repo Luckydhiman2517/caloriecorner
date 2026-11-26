@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { images } from '../../assets/images';
 import {
@@ -9,31 +10,53 @@ import {
   Tap,
   Text,
 } from '../../components';
-import type { ProductId } from '../../state/cart';
 import { useNav } from '../../navigation/types';
+import { PRODUCTS, type ProductId } from '../../state/cart';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
-import { em, type } from '../../theme/type';
+import { em } from '../../theme/type';
 import {
   HomeHeader,
   ProductPhoto,
   ProductRow,
   SearchBarLink,
+  ShelfEmpty,
+  ShelfGrid,
   ShopCartBar,
   ShopSegmented,
-  type Diet,
+  SortRow,
+  inShelf,
+  openListing,
+  productCard,
+  sortProducts,
   type Photo,
+  type Shelf,
+  type SortKey,
 } from './parts';
+
+/** Pack sizes of one product (Item screen) — the shelf shows it once. */
+const PACK_SIZES: ProductId[] = ['muesli750', 'muesli1kg'];
+
+const GROCERIES = PRODUCTS.filter(
+  p => p.kind === 'grocery' && !PACK_SIZES.includes(p.id),
+);
 
 /** 2.2 Home · Groceries — design file: Product-HomeGroceries.dc.html */
 export default function HomeGroceriesScreen() {
   const nav = useNav();
+  const [shelf, setShelf] = useState<Shelf>('0-100');
+  const [sort, setSort] = useState<SortKey>('kcal');
+  const items = sortProducts(
+    GROCERIES.filter(p => inShelf(p.kcal, shelf)),
+    sort,
+  );
+
   return (
     <Screen floating={<ShopCartBar />} bottomNav={<BottomNav active="home" />}>
       <HomeHeader />
       <SearchBarLink />
       <ShopSegmented active="groceries" />
-      <ShelfRules />
+      <RulesRow />
 
       {/* Shop by need */}
       <View style={styles.section}>
@@ -53,67 +76,66 @@ export default function HomeGroceriesScreen() {
         </View>
       </View>
 
-      {/* Picked for your goal */}
+      {/* Calorie shelves + sort */}
       <View style={styles.section}>
         <SectionHeader
-          eyebrow="Most protein per kcal"
-          title="Picked for your goal"
+          title="Calorie shelves"
           action="See all"
-          onAction={() => nav.navigate('Listing')}
+          onAction={() => openListing(nav, { shelf, sort })}
         />
-        <View style={styles.list}>
-          {PRODUCTS.map(p => (
-            <ProductRow key={p.name} to="Item" {...p} />
-          ))}
-        </View>
+        <ShelfGrid
+          columns={3}
+          selected={shelf}
+          onPress={key => {
+            if (key !== 'protein') {
+              setShelf(key);
+            }
+          }}
+          style={styles.shelves}
+        />
+        <SortRow value={sort} onChange={setSort} style={styles.sort} />
+        {items.length ? (
+          <View style={styles.list}>
+            {items.map(p => (
+              <ProductRow key={p.id} {...productCard(p.id)} />
+            ))}
+          </View>
+        ) : (
+          <ShelfEmpty shelf={shelf} onShelf={setShelf} />
+        )}
       </View>
     </Screen>
   );
 }
 
-/* ───────────── Shelf rules ───────────── */
+/* ───────────── Rules we swear by (07.8 · one 60px row) ───────────── */
 
-const RULES = [
-  ['No refined sugar', 'No palm oil'],
-  ['No artificial sweeteners', 'No synthetic colours'],
-];
-
-function ShelfRules() {
+function RulesRow() {
+  const nav = useNav();
   return (
-    <View accessibilityLabel="Shelf rules" style={styles.shelf}>
-      <View style={styles.shelfTop}>
-        <Text style={styles.shelfEyebrow}>Shelf rules</Text>
-        <Badge style={styles.deliveryBadge}>
-          <Icon name="clock" size={16} color={colors.forestInk} />
-          <Text style={styles.deliveryText} numberOfLines={1}>
-            Delivery in 10 min
-          </Text>
-        </Badge>
+    <Tap
+      accessibilityRole="link"
+      accessibilityLabel="Rules we swear by, 12 rules"
+      onPress={() => nav.navigate('ProductStates')}
+      style={styles.rules}
+    >
+      <View style={styles.rulesIcon}>
+        <Icon name="shieldCheck" size={20} color={colors.violetDeep} />
       </View>
-      <Text style={styles.shelfTitle}>Every product on our shelf:</Text>
-      <View style={styles.rules}>
-        {RULES.map(row => (
-          <View key={row[0]} style={styles.rulesRow}>
-            {row.map(rule => (
-              <View key={rule} style={styles.rule}>
-                <View style={styles.ruleIcon}>
-                  <Icon name="check" size={16} color={colors.turmeric} />
-                </View>
-                <Text style={styles.ruleText}>{rule}</Text>
-              </View>
-            ))}
-          </View>
-        ))}
-      </View>
-    </View>
+      <Text style={styles.rulesTitle} numberOfLines={1}>
+        Rules we swear by
+      </Text>
+      <Badge label="12 rules" tone="lilac" style={styles.rulesBadge} />
+      <Icon name="chevronRight" size={20} color={colors.ink3} />
+    </Tap>
   );
 }
 
 /* ───────────── Shop-by-need tile ───────────── */
 
-type Need = { photo: Photo; name: string; count: string };
+type Need = { photo: Photo; name: string };
 
-function NeedTile({ photo, name, count }: Need) {
+function NeedTile({ photo, name }: Need) {
   const nav = useNav();
   return (
     <Tap
@@ -124,7 +146,6 @@ function NeedTile({ photo, name, count }: Need) {
       <ProductPhoto photo={photo} width="100%" height={76} label="[photo]" />
       <View style={styles.tileBody}>
         <Text style={styles.tileName}>{name}</Text>
-        <Text style={styles.tileCount}>{count}</Text>
       </View>
     </Tap>
   );
@@ -134,118 +155,45 @@ function NeedTile({ photo, name, count }: Need) {
 
 const NEED_ROWS: Need[][] = [
   [
-    { photo: images.eggsCarton, name: 'Dairy & eggs', count: '54 items' },
-    { photo: images.blueberriesPunnet, name: 'Fruits', count: '31 items' },
-    { photo: images.muesliBowlHero, name: 'Breakfast cereals', count: '22 items' },
+    { photo: images.eggsCarton, name: 'Dairy & eggs' },
+    { photo: images.blueberriesPunnet, name: 'Fruits' },
+    { photo: images.muesliBowlHero, name: 'Breakfast cereals' },
   ],
   [
-    { photo: 'warm', name: 'Millets & atta', count: '18 items' },
-    { photo: 'green', name: 'Clean snacks', count: '47 items' },
-    { photo: 'warm', name: 'Oils & ghee', count: '12 items' },
+    { photo: 'warm', name: 'Millets & atta' },
+    { photo: 'green', name: 'Clean snacks' },
+    { photo: 'warm', name: 'Oils & ghee' },
   ],
-];
-
-const PRODUCTS: {
-  photo: Photo;
-  diet: Diet;
-  name: string;
-  meta: string;
-  protein: string;
-  kcal: number;
-  unit: string;
-  price: string;
-  productId: ProductId;
-}[] = [
-  {
-    photo: images.greekYogurtThumb,
-    diet: 'veg',
-    name: 'Unsweetened Greek yogurt',
-    meta: '400 g · 380 kcal pack',
-    protein: '9.5 g protein / 100 kcal',
-    kcal: 95,
-    unit: 'kcal/100 g',
-    price: '₹180',
-    productId: 'yogurt',
-  },
-  {
-    photo: images.eggsThumb,
-    diet: 'nonveg',
-    name: 'Pasture-raised eggs',
-    meta: '6 pcs · 420 kcal pack',
-    protein: '8.6 g protein / 100 kcal',
-    kcal: 70,
-    unit: 'kcal/egg',
-    price: '₹120',
-    productId: 'eggs',
-  },
-  {
-    photo: images.moongSproutsThumb,
-    diet: 'veg',
-    name: 'Fresh moong sprouts',
-    meta: '200 g · 120 kcal pack',
-    protein: '8.3 g protein / 100 kcal',
-    kcal: 60,
-    unit: 'kcal/100 g',
-    price: '₹45',
-    productId: 'sprouts',
-  },
-  {
-    photo: images.muesliBowlHero,
-    diet: 'veg',
-    name: 'No-added-sugar muesli',
-    meta: '400 g · 1,520 kcal pack',
-    protein: '2.6 g protein / 100 kcal',
-    kcal: 152,
-    unit: 'kcal/serving',
-    price: '₹349',
-    productId: 'muesli',
-  },
-  {
-    photo: images.blueberriesThumb,
-    diet: 'veg',
-    name: 'Blueberries',
-    meta: '125 g · 71 kcal pack',
-    protein: '1.8 g protein / 100 kcal',
-    kcal: 57,
-    unit: 'kcal/100 g',
-    price: '₹299',
-    productId: 'blueberries',
-  },
 ];
 
 const styles = StyleSheet.create({
   section: { marginTop: 28 },
 
-  /* shelf rules */
-  shelf: {
+  /* rules row */
+  rules: {
     marginTop: 16,
     marginHorizontal: 20,
-    backgroundColor: colors.forestInk,
-    borderRadius: 20,
-    padding: 16,
-  },
-  shelfTop: {
+    height: 60,
+    paddingLeft: 10,
+    paddingRight: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 12,
   },
-  shelfEyebrow: { ...type.eyebrow, color: colors.turmeric },
-  deliveryBadge: { backgroundColor: colors.turmeric },
-  deliveryText: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.forestInk },
-  shelfTitle: { ...type.h3, marginTop: 8, color: '#FFFFFF' },
-  rules: { marginTop: 10, gap: 8 },
-  rulesRow: { flexDirection: 'row', gap: 12 },
-  rule: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
+  rulesIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.lilac,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  ruleIcon: { marginTop: 1 },
-  ruleText: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
+  rulesTitle: { flex: 1, minWidth: 0, ...ff('body', 600), fontSize: 15, lineHeight: 20 },
+  rulesBadge: { paddingHorizontal: 8, alignSelf: 'center' },
 
   /* shop by need */
   grid: { marginTop: 12, paddingHorizontal: 20, gap: 12 },
@@ -273,14 +221,9 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     letterSpacing: em(-0.01, 13),
   },
-  tileCount: {
-    marginTop: 'auto',
-    paddingTop: 2,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink3,
-  },
 
-  /* product list */
+  /* shelves, sort, list */
+  shelves: { marginTop: 8 },
+  sort: { marginTop: 4 },
   list: { marginTop: 12, paddingHorizontal: 20, gap: 12 },
 });

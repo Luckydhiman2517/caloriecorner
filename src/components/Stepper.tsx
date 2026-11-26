@@ -13,7 +13,7 @@ type StepperProps = {
   name?: string;
   /**
    * compact  · cards: 36px visual pill in a 44px hit, 40px buttons
-   * standard · 44×44 buttons, 1.5px Forest Ink pill
+   * standard · 44×44 buttons, 1.5px Ink pill
    * bar      · bottom bar: 52 high, r14, 48×52 buttons
    */
   size?: 'compact' | 'standard' | 'bar';
@@ -42,7 +42,7 @@ export function Stepper({
         onPress={() => onChange(qty - 1)}
         style={s.btn}
       >
-        <Icon name={atOne ? 'trash' : 'minus'} size={16} color={colors.forestInk} />
+        <Icon name={atOne ? 'trash' : 'minus'} size={16} color={colors.ink} />
       </Tap>
       <Text style={styles.count}>{qty}</Text>
       <Tap
@@ -50,13 +50,13 @@ export function Stepper({
         onPress={() => onChange(qty + 1)}
         style={s.btn}
       >
-        <Icon name="plus" size={16} color={colors.forestInk} />
+        <Icon name="plus" size={16} color={colors.ink} />
       </Tap>
     </View>
   );
 }
 
-/** ADD · 36px visual in a 44px hit, 1.5px Forest Ink, 13px 700 0.04em. */
+/** ADD · 36px visual in a 44px hit, 1.5px Ink, 13px 700 0.04em. */
 export function AddButton({
   onPress,
   name = 'item',
@@ -118,7 +118,7 @@ const SIZES = {
       top: 4,
       bottom: 4,
       borderWidth: 1.5,
-      borderColor: colors.forestInk,
+      borderColor: colors.ink,
       borderRadius: 999,
       backgroundColor: colors.surface,
     },
@@ -133,7 +133,7 @@ const SIZES = {
       top: 0,
       bottom: 0,
       borderWidth: 1.5,
-      borderColor: colors.forestInk,
+      borderColor: colors.ink,
       borderRadius: 999,
       backgroundColor: colors.surface,
     },
@@ -148,7 +148,7 @@ const SIZES = {
       top: 0,
       bottom: 0,
       borderWidth: 1.5,
-      borderColor: colors.forestInk,
+      borderColor: colors.ink,
       borderRadius: 14,
       backgroundColor: colors.surface,
     },
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 16,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   addHit: { height: 44, justifyContent: 'center' },
   add: {
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: colors.forestInk,
+    borderColor: colors.ink,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -182,6 +182,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     letterSpacing: 13 * 0.04,
-    color: colors.forestInk,
+    color: colors.ink,
   },
 });

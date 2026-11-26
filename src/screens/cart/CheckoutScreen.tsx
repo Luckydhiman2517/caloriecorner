@@ -8,6 +8,7 @@ import {
   Kcal,
   Screen,
   ScreenHeader,
+  Span,
   Tap,
   Text,
   type IconName,
@@ -17,21 +18,29 @@ import { groupDigits, inr, plural, useCart } from '../../state/cart';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
-import { DayPill, Link, OrderItemRow, Pill, ui, useOrderLines } from './parts';
+import {
+  DayRing,
+  Link,
+  OrderItemRow,
+  Pill,
+  dayRingLabel,
+  ui,
+  useOrderLines,
+} from './parts';
 
 type When = 'now' | 'schedule';
 type Pay = 'gpay' | 'phonepe' | 'paytm' | 'card' | 'cod' | 'wallet';
 
-const UPI_APPS: { value: Pay; title: string; subtitle: string }[] = [
+const UPI_APPS: { value: Pay; title: string; subtitle?: string }[] = [
   { value: 'gpay', title: 'Google Pay', subtitle: 'aarav@okaxis' },
-  { value: 'phonepe', title: 'PhonePe', subtitle: 'Opens the PhonePe app' },
-  { value: 'paytm', title: 'Paytm', subtitle: 'Opens the Paytm app' },
+  { value: 'phonepe', title: 'PhonePe' },
+  { value: 'paytm', title: 'Paytm' },
 ];
 
 const OTHER_PAY: {
   value: Pay;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   icon: IconName;
   disabled?: boolean;
 }[] = [
@@ -41,7 +50,7 @@ const OTHER_PAY: {
     subtitle: 'Visa, Mastercard, RuPay',
     icon: 'card',
   },
-  { value: 'cod', title: 'Cash on delivery', subtitle: 'Pay at your door', icon: 'cash' },
+  { value: 'cod', title: 'Cash on delivery', icon: 'cash' },
   {
     value: 'wallet',
     title: 'Calorie Corner wallet',
@@ -89,7 +98,9 @@ export default function CheckoutScreen() {
         <BottomBar>
           <View style={styles.secure}>
             <Icon name="lock" size={16} color={colors.ink3} />
-            <Text style={ui.meta12}>Secured payment · Free cancellation for 60 sec</Text>
+            <Text style={ui.meta12}>
+              Secured payment · Free cancellation for 60 sec
+            </Text>
           </View>
           <Button
             label={`Pay ${inr(cart.toPay)} via ${PAY_NAMES[pay]}`}
@@ -108,8 +119,8 @@ export default function CheckoutScreen() {
           <IconTile
             icon="home"
             iconSize={20}
-            background={colors.kcalCream}
-            color={colors.turmericDeep}
+            background={colors.violetMist}
+            color={colors.violetDeep}
           />
           <View style={ui.flex}>
             <Text style={styles.addrTitle}>Home</Text>
@@ -123,13 +134,13 @@ export default function CheckoutScreen() {
           <Link
             label="Change"
             accessibilityLabel="Change delivery address"
-            onPress={() => nav.navigate('Location')}
+            onPress={() => nav.navigate('Location', { returnTo: 'Checkout' })}
           />
         </View>
         <Link
           label="Add new address"
-          left={<Icon name="plus" size={20} color={colors.turmericDeep} />}
-          onPress={() => nav.navigate('Location')}
+          left={<Icon name="plus" size={20} color={colors.violetDeep} />}
+          onPress={() => nav.navigate('Location', { returnTo: 'Checkout' })}
           style={styles.addAddress}
         />
       </View>
@@ -167,12 +178,9 @@ export default function CheckoutScreen() {
           <View style={[ui.card, styles.upi]}>
             <View style={styles.upiHead}>
               <IconTile icon="phone" />
-              <View style={ui.flex}>
-                <View style={styles.upiTitleRow}>
-                  <Text style={styles.choiceTitle}>UPI</Text>
-                  <Pill label="Instant" bg={colors.leafMist} fg={colors.leaf} />
-                </View>
-                <Text style={ui.meta13}>Pay from any UPI app</Text>
+              <View style={[ui.flex, styles.upiTitleRow]}>
+                <Text style={styles.choiceTitle}>UPI</Text>
+                <Pill label="Instant" bg={colors.leafMist} fg={colors.leaf} />
               </View>
             </View>
             <View style={styles.upiList}>
@@ -191,7 +199,7 @@ export default function CheckoutScreen() {
               ))}
               <Tap style={styles.addUpi}>
                 <View style={styles.addUpiIcon}>
-                  <Icon name="plus" size={20} color={colors.turmericDeep} />
+                  <Icon name="plus" size={20} color={colors.violetDeep} />
                 </View>
                 <Text style={type.link}>Add another UPI ID</Text>
               </Tap>
@@ -236,15 +244,16 @@ export default function CheckoutScreen() {
                 <Text style={styles.sumText} numberOfLines={1}>
                   {plural(cart.mealUnits, 'meal', 'meals')} ·
                 </Text>
-                <Kcal value={groupDigits(cart.mealKcal)} />
+                <Kcal value={groupDigits(cart.mealKcal)} size="S" />
+                <Text style={[ui.protein, styles.sumProtein]} numberOfLines={1}>
+                  {cart.protein} g protein
+                </Text>
               </>
-            ) : null}
-            {cart.groceryUnits ? (
+            ) : (
               <Text style={styles.sumText} numberOfLines={1}>
-                {cart.mealUnits ? '+ ' : ''}
                 {plural(cart.groceryUnits, 'grocery', 'groceries')}
               </Text>
-            ) : null}
+            )}
           </View>
           <Text style={ui.price} numberOfLines={1}>
             {inr(cart.toPay)}
@@ -252,10 +261,27 @@ export default function CheckoutScreen() {
         </View>
         <View style={styles.sumList}>
           {orderLines.map(l => (
-            <OrderItemRow key={l.name} line={l} style={[styles.sumRow, ui.rowTop]} />
+            <OrderItemRow
+              key={l.key}
+              line={l}
+              style={[styles.sumRow, ui.rowTop]}
+            />
           ))}
         </View>
-        <DayPill style={styles.mt4} />
+        <View style={[styles.dayRow, ui.rowTop]}>
+          <DayRing
+            size={40}
+            showPct={false}
+            accessibilityLabel={dayRingLabel(cart, false)}
+          />
+          <Text style={styles.dayText}>
+            Puts you at{' '}
+            <Span style={styles.dayStrong}>
+              {groupDigits(cart.dayTotal)} / {groupDigits(cart.dayTarget)} kcal
+            </Span>{' '}
+            today
+          </Text>
+        </View>
       </View>
 
       {/* Delivery instructions */}
@@ -269,7 +295,9 @@ export default function CheckoutScreen() {
               key={label}
               label={label}
               on={!!notes[label]}
-              onPress={() => setNotes(prev => ({ ...prev, [label]: !prev[label] }))}
+              onPress={() =>
+                setNotes(prev => ({ ...prev, [label]: !prev[label] }))
+              }
             />
           ))}
         </View>
@@ -280,7 +308,7 @@ export default function CheckoutScreen() {
 
 /* ───────────── Local pieces ───────────── */
 
-/** 24px radio · on: Forest Ink disc + 14px check (stroke 2.6); off: 1.5px Line Strong. */
+/** 24px radio · on: Ink disc + 14px check (stroke 2.6); off: 1.5px Line Strong. */
 function RadioMark({ selected }: { selected: boolean }) {
   return selected ? (
     <View style={styles.radioOn}>
@@ -292,7 +320,7 @@ function RadioMark({ selected }: { selected: boolean }) {
 }
 
 /**
- * Radio row: white, 1px Line (2px Forest Ink when selected, padding −1),
+ * Radio row: white, 1px Line (2px Ink when selected, padding −1),
  * leading tile, title 16/22 600, subtitle 13/18 Ink-3, radio at the end.
  */
 function ChoiceRow({
@@ -308,7 +336,7 @@ function ChoiceRow({
   disabled,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   tabularSubtitle?: boolean;
   selected: boolean;
   onPress: () => void;
@@ -338,14 +366,18 @@ function ChoiceRow({
       {leading}
       <View style={ui.flex}>
         <Text style={styles.choiceTitle}>{title}</Text>
-        <Text style={[ui.meta13, tabularSubtitle ? ui.tabular : null]}>{subtitle}</Text>
+        {subtitle ? (
+          <Text style={[ui.meta13, tabularSubtitle ? ui.tabular : null]}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       <RadioMark selected={selected} />
     </Tap>
   );
 }
 
-/** Toggle chip · 36 visual in a 44 hit; on = Forest Ink with a 16px check. */
+/** Toggle chip · 36 visual in a 44 hit; on = Ink with a 16px check. */
 function ToggleChip({
   label,
   on,
@@ -356,10 +388,17 @@ function ToggleChip({
   onPress: () => void;
 }) {
   return (
-    <Tap accessibilityState={{ selected: on }} onPress={onPress} style={styles.chipHit}>
+    <Tap
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={styles.chipHit}
+    >
       <View style={[styles.chip, on ? styles.chipOn : styles.chipOff]}>
         {on ? <Icon name="check" size={16} color="#FFFFFF" /> : null}
-        <Text style={[styles.chipText, on ? styles.chipTextOn : null]} numberOfLines={1}>
+        <Text
+          style={[styles.chipText, on ? styles.chipTextOn : null]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       </View>
@@ -370,7 +409,6 @@ function ToggleChip({
 const styles = StyleSheet.create({
   main: { paddingTop: 8, paddingHorizontal: 20, gap: 28 },
   mt2: { marginTop: 2 },
-  mt4: { marginTop: 4 },
   mb8: { marginBottom: 8 },
   mb12: { marginBottom: 12 },
   stack: { gap: 8 },
@@ -386,20 +424,24 @@ const styles = StyleSheet.create({
     gap: 14,
     backgroundColor: colors.surface,
   },
-  choiceOff: { paddingHorizontal: 16, borderWidth: 1, borderColor: colors.line },
-  choiceOn: { paddingHorizontal: 15, borderWidth: 2, borderColor: colors.forestInk },
+  choiceOff: {
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  choiceOn: { paddingHorizontal: 15, borderWidth: 2, borderColor: colors.ink },
   choiceTitle: {
     ...ff('body', 600),
     fontSize: 16,
     lineHeight: 22,
-    color: colors.forestInk,
+    color: colors.ink,
   },
   disabled: { opacity: 0.5 },
   radioOn: {
     width: 24,
     height: 24,
     borderRadius: 999,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -440,7 +482,7 @@ const styles = StyleSheet.create({
     ...ff('body', 600),
     fontSize: 12,
     lineHeight: 16,
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
   sumLine: {
     flexDirection: 'row',
@@ -450,9 +492,23 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   sumLeft: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  sumText: { ...ff('body', 500), fontSize: 14, lineHeight: 20, color: colors.ink2 },
+  sumText: {
+    ...ff('body', 500),
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.ink2,
+  },
+  sumProtein: { marginLeft: 2 },
   sumList: { marginTop: 12 },
   sumRow: { paddingVertical: 12 },
+  dayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 12,
+  },
+  dayText: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.ink2 },
+  dayStrong: { ...ff('body', 700), color: colors.ink },
 
   chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   chipHit: { height: 44, justifyContent: 'center' },
@@ -465,9 +521,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  chipOn: { backgroundColor: colors.forestInk, borderColor: colors.forestInk },
+  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipOff: { backgroundColor: colors.surface, borderColor: colors.lineStrong },
-  chipText: { ...ff('body', 500), fontSize: 14, lineHeight: 20, color: colors.forestInk },
+  chipText: {
+    ...ff('body', 500),
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.ink,
+  },
   chipTextOn: { color: '#FFFFFF' },
 
   secure: {

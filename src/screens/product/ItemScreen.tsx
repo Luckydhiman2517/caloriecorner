@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { Image, StyleSheet, View, type TextStyle } from 'react-native';
+import {
+  Image,
+  StyleSheet,
+  View,
+  type ImageSourcePropType,
+  type TextStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { images } from '../../assets/images';
 import {
+  AddButton,
   Badge,
-  BottomBar,
   DietMark,
   Icon,
   Kcal,
@@ -15,32 +21,35 @@ import {
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { useCart } from '../../state/cart';
+import { useCart, type ProductId } from '../../state/cart';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
 import {
-  AddBarButton,
+  DetailAddBar,
   DetailSheet,
   DetailTitle,
   HeroButton,
   Indicator,
+  KcalTight,
   SectionTitle,
 } from './detailParts';
 
+const NAME = 'No-added-sugar muesli';
+
 /** Each pack size is its own product in the cart (`id`). */
 const PACKS = [
-  { value: '400g', id: 'muesli', label: '400 g', kcal: '1,520', price: '₹349',
-    servings: '≈10 servings' },
-  { value: '750g', id: 'muesli750', label: '750 g', kcal: '2,850', price: '₹599',
-    servings: '≈19 servings' },
-  { value: '1kg', id: 'muesli1kg', label: '1 kg', kcal: '3,800', price: '₹749',
-    servings: '≈25 servings' },
+  { value: '400g', id: 'muesli', label: '400 g', kcal: '1,520', protein: '40 g protein',
+    price: '₹349' },
+  { value: '750g', id: 'muesli750', label: '750 g', kcal: '2,850', protein: '75 g protein',
+    price: '₹599' },
+  { value: '1kg', id: 'muesli1kg', label: '1 kg', kcal: '3,800', protein: '100 g protein',
+    price: '₹749' },
 ] as const;
 
 type Pack = (typeof PACKS)[number]['value'];
 
-/** Full nutrition table rows. Styles per cell are copied from the design. */
+/** Nutrition table rows. Styles per cell are copied from the design. */
 const NUTRITION: {
   name: string;
   per100: string;
@@ -55,7 +64,7 @@ const NUTRITION: {
     per100: '380 kcal',
     perServing: '152 kcal',
     nameStyle: ff('body', 600),
-    servingStyle: { ...ff('body', 700), color: colors.turmericDeep },
+    servingStyle: { ...ff('body', 700), color: colors.violetDeep },
   },
   {
     name: 'Protein',
@@ -64,7 +73,7 @@ const NUTRITION: {
     nameStyle: ff('body', 500),
     servingStyle: { ...ff('body', 600), color: colors.proteinBlue },
   },
-  { name: 'Carbohydrate', per100: '64 g', perServing: '25.6 g', nameStyle: ff('body', 500) },
+  { name: 'Carbs', per100: '64 g', perServing: '25.6 g', nameStyle: ff('body', 500) },
   {
     name: 'of which sugars',
     per100: '16 g',
@@ -83,41 +92,35 @@ const NUTRITION: {
   },
   { name: 'Fat', per100: '10 g', perServing: '4 g', nameStyle: ff('body', 500) },
   { name: 'Fibre', per100: '10 g', perServing: '4 g', nameStyle: ff('body', 500) },
-  { name: 'Sodium', per100: '20 mg', perServing: '8 mg', nameStyle: ff('body', 500) },
 ];
 
-const INGREDIENTS: { name: string; note?: string }[] = [
-  { name: 'Rolled oats', note: 'whole grain, listed first' },
-  { name: 'Dates', note: 'the only sweetener' },
-  { name: 'Almonds' },
-  { name: 'Pumpkin seeds' },
-  { name: 'Raisins' },
-  { name: 'Cinnamon' },
-];
+type Pairing = {
+  id: ProductId;
+  name: string;
+  kcal: string;
+  protein: string;
+  price: string;
+  usp: string;
+  image: ImageSourcePropType;
+};
 
-const LABEL_CHECKS = [
-  'No refined sugar',
-  'No palm oil',
-  'No artificial sweetener',
-  'No MSG',
-  'No preservatives',
-  'Whole grain first',
-  'No synthetic colours',
-];
-
-const PAIRINGS = [
+const PAIRINGS: Pairing[] = [
   {
+    id: 'yogurt',
     name: 'Unsweetened Greek yogurt',
-    meta: '400 g · 380 kcal pack',
     kcal: '95',
+    protein: '9 g protein',
     price: '₹180',
+    usp: 'Probiotic',
     image: images.greekYogurtThumb,
   },
   {
+    id: 'blueberries',
     name: 'Blueberries',
-    meta: '125 g · 71 kcal pack',
     kcal: '57',
+    protein: '0.7 g protein',
     price: '₹299',
+    usp: 'Lightest',
     image: images.blueberriesThumb,
   },
 ];
@@ -128,39 +131,22 @@ export default function ItemScreen() {
   const insets = useSafeAreaInsets();
   const [pack, setPack] = useState<Pack>('400g');
   const cart = useCart();
-  const { id: packId, price: packPrice } =
-    PACKS.find(p => p.value === pack) ?? PACKS[0];
-  const inCart = cart.qtyOf(packId);
+  const selected = PACKS.find(p => p.value === pack) ?? PACKS[0];
+  const inCart = cart.qtyOf(selected.id);
 
   return (
     <Screen
       bottomGap={0}
       footer={
-        <BottomBar>
-          <View style={styles.barRow}>
-            {inCart ? (
-              <View style={styles.inCart}>
-                <Text style={styles.inCartLabel}>In cart: {inCart}</Text>
-                <Stepper
-                  size="bar"
-                  qty={inCart}
-                  name={`No-added-sugar muesli, ${pack}`}
-                  onChange={q => cart.setQty(packId, q)}
-                />
-              </View>
-            ) : null}
-            <AddBarButton
-              // "Add another" + the per-serving unit won't fit beside the stepper.
-              label="Add"
-              labelSize={16}
-              kcal="152"
-              unit="kcal/serving"
-              price={packPrice}
-              onPress={() => cart.add(packId)}
-              style={[styles.addButton, inCart ? styles.addNarrow : null]}
-            />
-          </View>
-        </BottomBar>
+        <DetailAddBar
+          name={`${NAME}, ${selected.label}`}
+          qty={inCart}
+          onQtyChange={q => cart.setQty(selected.id, q)}
+          onAdd={() => cart.add(selected.id)}
+          kcal="152"
+          protein="4 g protein"
+          price={selected.price}
+        />
       }
     >
       {/* Hero photo with back + delivery pill over it */}
@@ -178,22 +164,16 @@ export default function ItemScreen() {
           onPress={() => nav.navigate('Listing')}
         />
         <View style={[styles.delivery, { top: 16 + insets.top }]}>
-          <Icon name="clock" size={16} color={colors.turmeric} />
+          <Icon name="clock" size={16} color={colors.lime} />
           <Text style={styles.deliveryText} numberOfLines={1}>
             Delivery in 10 min
           </Text>
         </View>
       </View>
 
-      <DetailSheet paddingBottom={20}>
-        <DetailTitle
-          meta="Daily Grain Co. · 400 g · 1,520 kcal pack"
-          title="No-added-sugar muesli"
-        />
-        <View style={styles.badges}>
-          <Badge tone="leaf" icon="check" label="Fits your goal" />
-          <Badge tone="kcal" label="No added sugar" />
-        </View>
+      <DetailSheet paddingBottom={24}>
+        <DetailTitle meta={`Daily Grain Co. · ${selected.label}`} title={NAME} gap={8} />
+        <Badge tone="usp" label="High fibre" style={styles.usp} />
 
         {/* Calories and price */}
         <View style={styles.kcalCard} accessibilityLabel="Calories and price">
@@ -204,19 +184,12 @@ export default function ItemScreen() {
                 <Text style={styles.kcalUnit}>kcal/serving</Text>
                 <Text style={styles.kcalBasis}>(40 g)</Text>
               </View>
-              <Text style={styles.kcalPer100}>380 kcal/100 g</Text>
+              <Text style={styles.kcalProtein} numberOfLines={1}>
+                4 g protein/serving
+              </Text>
+              <Text style={styles.kcalPer100}>Per 100 g: 380 kcal · 10 g protein</Text>
             </View>
-            <View style={styles.kcalRight}>
-              <Text style={styles.kcalPrice}>₹349</Text>
-              <Text style={styles.kcalTaxes}>incl. taxes</Text>
-            </View>
-          </View>
-          <View style={styles.kcalNote}>
-            <Icon name="check" size={16} color={colors.leaf} />
-            <Text style={styles.kcalNoteText}>
-              One serving is <Span style={styles.strong}>10%</Span> of your 1,600 kcal
-              day
-            </Text>
+            <Text style={styles.kcalPrice}>{selected.price}</Text>
           </View>
         </View>
 
@@ -239,14 +212,17 @@ export default function ItemScreen() {
                     <Text style={styles.packLabel}>{p.label}</Text>
                     <Indicator kind="radio" on={on} checkStroke={2.6} />
                   </View>
-                  <Kcal
+                  <KcalTight
                     value={p.kcal}
-                    size="S"
+                    fontSize={18}
+                    lineHeight={22}
+                    unitTracking={em(-0.01, 18)}
                     style={styles.packKcal}
-                    unitStyle={styles.packKcalUnit}
                   />
+                  <Text style={styles.packProtein} numberOfLines={1}>
+                    {p.protein}
+                  </Text>
                   <Text style={styles.packPrice}>{p.price}</Text>
-                  <Text style={styles.packServings}>{p.servings}</Text>
                 </Tap>
               );
             })}
@@ -256,15 +232,10 @@ export default function ItemScreen() {
         {/* Nutrition */}
         <View style={styles.section}>
           <SectionTitle title="Nutrition" />
-          <Text style={styles.nutritionSummary}>
-            Per serving:{' '}
-            <Span style={styles.protein}>4 g protein</Span> · 0 g added sugar · 4 g
-            fibre
-          </Text>
           <View style={styles.table}>
             <View style={styles.tr}>
               <View style={[styles.cellName, styles.th]}>
-                <Text style={styles.thText}>Full nutrition</Text>
+                <Text style={styles.thText}>Nutrient</Text>
               </View>
               <View style={[styles.cellPer100, styles.th]}>
                 <Text style={[styles.thText, styles.right]}>Per 100 g</Text>
@@ -273,79 +244,61 @@ export default function ItemScreen() {
                 <Text style={[styles.thText, styles.right]}>Per serving</Text>
               </View>
             </View>
-            {NUTRITION.map(r => (
-              <View key={r.name} style={[styles.tr, styles.trBody]}>
-                <View style={[styles.cellName, r.indent ? styles.indent : null]}>
-                  <Text style={[styles.td, r.nameStyle]}>{r.name}</Text>
+            {NUTRITION.map((r, i) => {
+              const last = i === NUTRITION.length - 1 ? styles.lastCell : null;
+              return (
+                <View key={r.name} style={[styles.tr, styles.trBody]}>
+                  <View style={[styles.cellName, r.indent ? styles.indent : null, last]}>
+                    <Text style={[styles.td, r.nameStyle]}>{r.name}</Text>
+                  </View>
+                  <View style={[styles.cellPer100, last]}>
+                    <Text style={[styles.td, styles.right, r.per100Style]}>
+                      {r.per100}
+                    </Text>
+                  </View>
+                  <View style={[styles.cellServing, last]}>
+                    <Text style={[styles.td, styles.right, r.servingStyle]}>
+                      {r.perServing}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.cellPer100}>
-                  <Text style={[styles.td, styles.right, r.per100Style]}>{r.per100}</Text>
-                </View>
-                <View style={styles.cellServing}>
-                  <Text style={[styles.td, styles.right, r.servingStyle]}>
-                    {r.perServing}
-                  </Text>
-                </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         </View>
 
         {/* Ingredients */}
         <View style={styles.section}>
           <SectionTitle title="Ingredients" />
-          <View style={styles.wholeFoods}>
-            <Icon name="check" size={16} color={colors.leaf} />
-            <Text style={styles.wholeFoodsText}>All 6 ingredients are whole foods</Text>
-          </View>
-          <View style={styles.list}>
-            {INGREDIENTS.map((ing, i) => (
-              <View key={ing.name} style={[styles.li, i > 0 ? styles.liBorder : null]}>
-                <Text style={styles.liNumber}>{i + 1}</Text>
-                <View style={styles.liBody}>
-                  <Text style={styles.liName}>{ing.name}</Text>
-                  {ing.note ? <Text style={styles.liNote}>{ing.note}</Text> : null}
-                </View>
-              </View>
-            ))}
-          </View>
+          <Text style={styles.ingredients}>
+            Rolled oats, dates, almonds, pumpkin seeds, raisins, cinnamon.
+          </Text>
+          <Text style={styles.allergens}>
+            <Span style={styles.allergensLabel}>Allergens:</Span> tree nuts
+          </Text>
         </View>
 
-        {/* Label check */}
-        <View style={styles.section}>
-          <View style={styles.labelHead}>
-            <Text style={type.h3} accessibilityRole="header">
-              Label check
-            </Text>
-            <Badge tone="dark" icon="check" label="7/7 passed" style={styles.passed} />
+        {/* Rules row → the full list (Product states board) */}
+        <Tap
+          accessibilityRole="link"
+          onPress={() => nav.navigate('ProductStates')}
+          pressScale={0.99}
+          style={styles.rules}
+        >
+          <View style={styles.rulesIcon}>
+            <Icon name="shieldCheck" size={20} color={colors.violet} />
           </View>
-          <View style={styles.checks}>
-            {LABEL_CHECKS.map(c => (
-              <View key={c} style={styles.check}>
-                <Icon name="check" size={16} color={colors.leaf} />
-                <Text style={styles.checkText}>{c}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
+          <Text style={styles.rulesText}>Rules we swear by</Text>
+          <Badge tone="leaf" label="12/12 passed" style={styles.rulesBadge} />
+          <Icon name="chevronRight" size={20} color={colors.ink3} />
+        </Tap>
 
         {/* Goes well with — cards link to this same screen (no-op) */}
         <View style={styles.section}>
           <SectionTitle title="Goes well with" />
           <View style={styles.pairings}>
             {PAIRINGS.map(p => (
-              <Tap key={p.name} accessibilityRole="link" style={styles.pairing}>
-                <Image source={p.image} style={styles.pairingImage} resizeMode="cover" />
-                <View style={styles.pairingName}>
-                  <DietMark type="veg" style={styles.pairingMark} />
-                  <Text style={styles.pairingNameText}>{p.name}</Text>
-                </View>
-                <Text style={styles.pairingMeta}>{p.meta}</Text>
-                <View style={styles.pairingNumbers}>
-                  <Kcal value={p.kcal} unit="kcal/100 g" />
-                  <Text style={type.price}>{p.price}</Text>
-                </View>
-              </Tap>
+              <PairCard key={p.id} item={p} />
             ))}
           </View>
         </View>
@@ -354,8 +307,53 @@ export default function ItemScreen() {
   );
 }
 
+/**
+ * Grocery card in the "Goes well with" grid: padding 12 12 60, 96px
+ * photo, name, kcal/100 g, protein, price, one USP chip; a full-width
+ * ADD (bound to the cart) pinned 8 from the bottom.
+ */
+function PairCard({ item }: { item: Pairing }) {
+  const nav = useNav();
+  const cart = useCart();
+  const qty = cart.qtyOf(item.id);
+  return (
+    <View style={styles.pair}>
+      <Tap
+        accessibilityRole="link"
+        onPress={() => nav.navigate('Item')}
+        pressScale={0.99}
+        style={styles.pairLink}
+      >
+        <Image source={item.image} style={styles.pairImage} resizeMode="cover" />
+        <View style={styles.pairName}>
+          <DietMark type="veg" style={styles.pairMark} />
+          <Text style={styles.pairNameText}>{item.name}</Text>
+        </View>
+        <Kcal value={item.kcal} unit="kcal/100 g" size="S" style={styles.pairKcal} />
+        <Text style={styles.pairProtein} numberOfLines={1}>
+          {item.protein}
+        </Text>
+        <Text style={[type.price, styles.pairPrice]}>{item.price}</Text>
+        <Badge tone="usp" label={item.usp} style={styles.pairUsp} />
+      </Tap>
+      <View style={styles.pairAction}>
+        {qty ? (
+          <Stepper
+            qty={qty}
+            name={item.name}
+            onChange={q => cart.setQty(item.id, q)}
+            style={styles.pairStepper}
+          />
+        ) : (
+          <AddButton name={item.name} onPress={() => cart.add(item.id)} />
+        )}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  hero: { height: 300, backgroundColor: colors.placeholderWarm },
+  hero: { height: 300, backgroundColor: colors.lilac },
   heroImage: { width: '100%', height: '100%' },
   delivery: {
     position: 'absolute',
@@ -364,20 +362,20 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 14,
     borderRadius: 999,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   deliveryText: { ...ff('body', 600), fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
 
-  badges: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  usp: { marginTop: 12 },
 
   kcalCard: {
-    marginTop: 24,
+    marginTop: 20,
     padding: 16,
     borderRadius: 18,
-    backgroundColor: colors.kcalCream,
+    backgroundColor: colors.violetMist,
   },
   kcalTop: {
     flexDirection: 'row',
@@ -397,31 +395,32 @@ const styles = StyleSheet.create({
     fontSize: 44,
     lineHeight: 44,
     letterSpacing: em(-0.02, 44),
-    color: colors.turmericDeep,
+    color: colors.violetDeep,
   },
-  kcalUnit: { ...ff('body', 700), fontSize: 16, lineHeight: 20, color: colors.turmericDeep },
+  kcalUnit: { ...ff('body', 700), fontSize: 16, lineHeight: 20, color: colors.violetDeep },
   kcalBasis: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.ink2 },
-  kcalPer100: { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  kcalRight: { flexShrink: 0, alignItems: 'flex-end', paddingTop: 12 },
-  kcalPrice: { ...ff('body', 600), fontSize: 15, lineHeight: 20, color: colors.ink2 },
-  kcalTaxes: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.ink3 },
-  kcalNote: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  kcalProtein: {
+    ...ff('body', 700),
+    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
   },
-  kcalNoteText: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  strong: { ...ff('body', 700), color: colors.forestInk },
+  kcalPer100: { marginTop: 2, fontSize: 13, lineHeight: 18, color: colors.ink2 },
+  kcalPrice: {
+    ...ff('body', 600),
+    flexShrink: 0,
+    paddingTop: 12,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink2,
+  },
 
   section: { marginTop: 28 },
 
   packs: { paddingTop: 12, flexDirection: 'row', gap: 8 },
-  pack: { flex: 1, borderRadius: 18, backgroundColor: colors.surface },
-  packOn: { padding: 11, borderWidth: 2, borderColor: colors.forestInk },
+  pack: { flex: 1, minWidth: 0, borderRadius: 18, backgroundColor: colors.surface },
+  packOn: { padding: 11, borderWidth: 2, borderColor: colors.ink },
   packOff: { padding: 12, borderWidth: 1, borderColor: colors.line },
   packHead: {
     flexDirection: 'row',
@@ -429,15 +428,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 6,
   },
-  packLabel: { ...ff('display', 700), fontSize: 16, lineHeight: 24, color: colors.forestInk },
-  packKcal: { marginTop: 6, lineHeight: 22 },
-  // The unit inherits the number's −0.01em tracking here (not reset to 0).
-  packKcalUnit: { letterSpacing: em(-0.01, 18) },
+  packLabel: { ...ff('display', 700), fontSize: 16, lineHeight: 24, color: colors.ink },
+  packKcal: { marginTop: 6 },
+  packProtein: {
+    ...ff('body', 700),
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
+  },
   packPrice: { ...type.price, marginTop: 2 },
-  packServings: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.ink3 },
 
-  nutritionSummary: { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  protein: { ...ff('body', 600), color: colors.proteinBlue },
   table: {
     marginTop: 12,
     backgroundColor: colors.surface,
@@ -449,100 +450,92 @@ const styles = StyleSheet.create({
   tr: { flexDirection: 'row', alignItems: 'center' },
   trBody: { borderTopWidth: 1, borderTopColor: colors.line },
   // Column widths ≈ the HTML table's auto layout at 348px.
-  cellName: { flex: 1, paddingVertical: 8, paddingLeft: 16, paddingRight: 8 },
-  cellPer100: { width: 87, padding: 8 },
-  cellServing: { width: 111, paddingVertical: 8, paddingLeft: 8, paddingRight: 16 },
-  indent: { paddingLeft: 32 },
-  th: { paddingTop: 12, paddingBottom: 8 },
+  cellName: { flex: 1, paddingVertical: 6, paddingLeft: 16, paddingRight: 8 },
+  cellPer100: { width: 87, paddingVertical: 6, paddingHorizontal: 8 },
+  cellServing: { width: 111, paddingVertical: 6, paddingLeft: 8, paddingRight: 16 },
+  indent: { paddingLeft: 28 },
+  th: { paddingTop: 12, paddingBottom: 6 },
+  lastCell: { paddingBottom: 8 },
   thText: { ...type.eyebrow, color: colors.ink3 },
   td: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   right: { textAlign: 'right' },
 
-  wholeFoods: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  wholeFoodsText: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  list: {
-    marginTop: 12,
+  ingredients: { marginTop: 8, fontSize: 14, lineHeight: 20, color: colors.ink2 },
+  allergens: { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.ink2 },
+  allergensLabel: { ...ff('body', 600), color: colors.ink },
+
+  rules: {
+    marginTop: 20,
+    minHeight: 60,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 14,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 18,
-    overflow: 'hidden',
-  },
-  li: {
-    minHeight: 44,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  liBorder: { borderTopWidth: 1, borderTopColor: colors.line },
-  liNumber: {
-    ...ff('mono', 600),
-    width: 16,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink3,
-  },
-  liBody: { flex: 1 },
-  liName: { ...ff('body', 600), fontSize: 15, lineHeight: 20, color: colors.forestInk },
-  liNote: { fontSize: 13, lineHeight: 18, color: colors.ink3 },
-
-  labelHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  passed: { backgroundColor: colors.leaf },
-  checks: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  check: {
+  rulesIcon: {
+    width: 36,
     height: 36,
-    paddingLeft: 10,
-    paddingRight: 12,
-    borderRadius: 999,
-    backgroundColor: colors.leafMist,
-    flexDirection: 'row',
+    borderRadius: 10,
+    backgroundColor: colors.lilac,
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
   },
-  checkText: { ...ff('body', 500), fontSize: 13, lineHeight: 18, color: colors.forestInk },
+  rulesText: {
+    ...ff('body', 600),
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink,
+  },
+  rulesBadge: { alignSelf: 'center' },
 
   pairings: { marginTop: 12, flexDirection: 'row', gap: 12 },
-  pairing: {
+  pair: {
     flex: 1,
-    padding: 12,
+    minWidth: 0,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
-  pairingImage: { width: 56, height: 56, borderRadius: 12 },
-  pairingName: {
+  pairLink: { paddingTop: 12, paddingHorizontal: 12, paddingBottom: 60 },
+  pairImage: { width: '100%', height: 96, borderRadius: 12 },
+  pairName: {
     marginTop: 10,
     minHeight: 40,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 6,
   },
-  pairingMark: { marginTop: 3 },
-  pairingNameText: {
+  pairMark: { marginTop: 3 },
+  pairNameText: {
     ...ff('body', 600),
     flexShrink: 1,
     fontSize: 14,
     lineHeight: 20,
-    color: colors.forestInk,
+    color: colors.ink,
   },
-  pairingMeta: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.ink3 },
-  pairingNumbers: { marginTop: 8, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-
-  addButton: { flex: 1, minWidth: 0, paddingHorizontal: 16 },
-  addNarrow: { paddingHorizontal: 10 },
-  barRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  inCart: { gap: 4 },
-  inCartLabel: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.ink3 },
+  pairKcal: { marginTop: 6 },
+  pairProtein: {
+    ...ff('body', 700),
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.proteinBlue,
+  },
+  pairPrice: { marginTop: 2 },
+  pairUsp: { marginTop: 8 },
+  pairAction: { position: 'absolute', left: 12, right: 12, bottom: 8 },
+  pairStepper: { justifyContent: 'space-between' },
 });

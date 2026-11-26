@@ -1,41 +1,44 @@
 import { useState, type ReactNode } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { images } from '../../assets/images';
 import {
-  AddOrStepper,
-  Badge,
   Button,
   CartBar,
-  Chip,
   DietMark,
   Icon,
-  Kcal,
-  PhotoPlaceholder,
   Screen,
   ScreenHeader,
+  Span,
   Tap,
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { colors } from '../../theme/colors';
+import { allergyLabel, DIETS, useDiet } from '../../state/diet';
+import { colors, type Diet } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
-import { OptionRow } from './detailParts';
-
-const DIETS = [
-  { value: 'veg', title: 'Veg only', subtitle: 'No egg, meat or fish' },
-  { value: 'veg-egg', title: 'Veg + Egg', subtitle: 'Veg dishes, plus eggs' },
-  { value: 'all', title: 'Everything', subtitle: 'Includes chicken, meat and fish' },
-] as const;
-
-type Diet = (typeof DIETS)[number]['value'];
+import { DishRow, MealCard, PillChip, ProductRow } from './parts';
+import { DayRing } from './detailParts';
 
 const MEAL = 'Paneer tikka millet bowl';
+
+/** Sheet grab handle. */
+const GRABBER = '#CFC9E3';
+
+const RULES = [
+  'No maida',
+  'No refined sugar',
+  'Cold-pressed oils only',
+  'Calories lab-checked',
+  'No palm oil',
+  'No artificial colours',
+  'Whole grains first',
+  'Portions weighed',
+];
 
 /** 2.7 Product states board — design file: Product-States.dc.html */
 export default function ProductStatesScreen() {
   const nav = useNav();
-  const [diet, setDiet] = useState<Diet>('veg-egg');
 
   return (
     <Screen header={<ScreenHeader />} contentStyle={styles.board} bottomGap={20}>
@@ -48,36 +51,35 @@ export default function ProductStatesScreen() {
       <View style={styles.section}>
         <StateLabel>Diet · choose</StateLabel>
         <View style={styles.scrim}>
-          <View style={styles.sheet}>
-            <View style={styles.grabber} />
-            <View style={styles.sheetHead}>
-              <Text style={type.h3} accessibilityRole="header">
-                Your diet
-              </Text>
-              <Tap accessibilityLabel="Close" style={styles.close}>
-                <Icon name="x" size={20} color={colors.forestInk} />
-              </Tap>
-            </View>
-            <Text style={styles.sheetSub}>Applies to every list, kitchen and search.</Text>
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel="Diet"
-              style={styles.diets}
-            >
-              {DIETS.map(d => (
-                <OptionRow
-                  key={d.value}
-                  title={d.title}
-                  subtitle={d.subtitle}
-                  subtitleGap={2}
-                  minHeight={72}
-                  checkStroke={2.4}
-                  selected={diet === d.value}
-                  onPress={() => setDiet(d.value)}
-                />
+          <DietSheet />
+        </View>
+      </View>
+
+      {/* Rules we swear by · sheet */}
+      <View style={styles.section}>
+        <StateLabel>Rules we swear by · sheet</StateLabel>
+        <View style={styles.scrim}>
+          <View style={[styles.sheet, styles.rulesSheet]}>
+            <SheetHead title="Rules we swear by" />
+            <Text style={styles.sheetSub}>Every product passes all 12.</Text>
+            <View style={styles.rules}>
+              {RULES.map((r, i) => (
+                <View key={r} style={[styles.rule, i > 0 ? styles.ruleBorder : null]}>
+                  <View style={styles.ruleIcon}>
+                    <Icon name="check" size={16} strokeWidth={2.2} color={colors.violet} />
+                  </View>
+                  <Text style={styles.ruleText}>{r}</Text>
+                </View>
               ))}
             </View>
-            <Button label="Apply" style={styles.apply} />
+            <Tap
+              accessibilityState={{ expanded: false }}
+              pressScale={1}
+              style={styles.more}
+            >
+              <Text style={styles.moreText}>+4 more</Text>
+              <Icon name="chevronDown" size={16} color={colors.violetDeep} />
+            </Tap>
           </View>
         </View>
       </View>
@@ -86,113 +88,120 @@ export default function ProductStatesScreen() {
       <View style={styles.section}>
         <StateLabel>Add · added</StateLabel>
         <View style={styles.pair}>
-          <MealCard onOpen={() => nav.navigate('Meal')} initialQty={0} />
-          <Note
-            label="Before"
-            text="ADD is a real button outside the card link, so a tap adds the dish without opening it."
+          <MealCard
+            photo="warm"
+            diet="veg"
+            name={MEAL}
+            usp="Gluten-free"
+            kcal={420}
+            protein="28 g protein"
+            price="₹249"
+            initialQty={0}
           />
+          <Note label="Before" text="Tap ADD to add without opening." />
         </View>
         <View style={[styles.pair, styles.pairGap]}>
-          <MealCard onOpen={() => nav.navigate('Meal')} initialQty={1} />
-          <Note
-            label="After"
-            text="ADD becomes the compact stepper at 1 (trash removes). The cart bar pulses and a toast confirms."
+          <MealCard
+            photo="warm"
+            diet="veg"
+            name={MEAL}
+            usp="Gluten-free"
+            kcal={420}
+            protein="28 g protein"
+            price="₹249"
+            initialQty={1}
           />
+          <Note label="After" text="Stepper at 1. A toast confirms." />
         </View>
         <View style={styles.bleed}>
           <View accessibilityLiveRegion="polite" style={styles.toast}>
-            <Text style={styles.toastText}>Added · 420 kcal · 340 kcal left today</Text>
-            <Tap
-              accessibilityRole="link"
-              onPress={() => nav.navigate('Cart')}
-              hitSlop={{ left: 8, right: 8 }}
-              style={styles.toastAction}
-            >
-              <Text style={styles.toastActionText}>View cart</Text>
-            </Tap>
+            <Text style={styles.toastText}>
+              Added · 420 kcal · <Span style={styles.toastStrong}>28 g protein</Span>
+              {'\n'}
+              <Span style={styles.toastMuted}>340 kcal left today</Span>
+            </Text>
+            <ToastLink onPress={() => nav.navigate('Cart')} offset={12} />
           </View>
-          <CartBar sub="₹608 · 43% of today's target" />
+          <CartBar label="· 52 g protein" />
+        </View>
+      </View>
+
+      {/* Added · over target — the ring is simply full, no red */}
+      <View style={styles.section}>
+        <StateLabel>Added · over target</StateLabel>
+        <View style={styles.bleed}>
+          <View accessibilityLiveRegion="polite" style={[styles.toast, styles.overToast]}>
+            <DayRing
+              size={36}
+              radius={15}
+              strokeWidth={5}
+              eaten={1360}
+              extra={340}
+              target={1600}
+              track={colors.white14}
+              eatenColor={colors.lime}
+              extraColor={colors.lime}
+              extraOpacity={0.45}
+              pct={false}
+              accessibilityLabel="1,700 of 1,600 kcal today"
+            />
+            <Text style={styles.toastText}>Added · puts you at 1,700 / 1,600 today</Text>
+            <ToastLink onPress={() => nav.navigate('Cart')} offset={10} />
+          </View>
         </View>
       </View>
 
       {/* Item · sold out */}
       <View style={styles.section}>
         <StateLabel>Item · sold out</StateLabel>
-        <View style={styles.soldOut}>
-          <Tap
-            accessibilityRole="link"
-            onPress={() => nav.navigate('Meal')}
-            style={styles.soldOutLink}
-          >
-            <PhotoPlaceholder tone="green" style={styles.soldOutPhoto} />
-            <View style={styles.flex}>
-              <View style={styles.nameRow}>
-                <DietMark type="veg" style={styles.mark3} />
-                <Text style={styles.name15}>Light dal khichdi</Text>
-              </View>
-              <Text style={styles.kitchen}>Millet Mama</Text>
-              <Text style={styles.proteinMeta}>3.9 g protein / 100 kcal</Text>
-              <View style={styles.soldOutNumbers}>
-                <Kcal value={310} />
-                <Text style={type.price} numberOfLines={1}>
-                  ₹169
-                </Text>
-              </View>
+        <ProductRow
+          photo="warm"
+          diet="veg"
+          name="Light dal khichdi"
+          photoSize={84}
+          usp="High fibre"
+          protein="12 g protein"
+          kcal={310}
+          price="₹169"
+          to="Meal"
+          // Sold out: the photo dims to 50% (a white 50% veil on the white card).
+          badge={<View pointerEvents="none" style={styles.soldOutDim} />}
+          action={
+            <View style={styles.soldOut}>
+              <Text style={styles.soldOutText}>Sold out</Text>
             </View>
-          </Tap>
-          <View style={styles.soldOutTag}>
-            <Text style={styles.soldOutText}>Sold out</Text>
-          </View>
-        </View>
+          }
+          style={styles.mt12}
+        />
       </View>
 
-      {/* Kitchen · closed */}
+      {/* Meals · not delivering */}
       <View style={styles.section}>
-        <StateLabel>Kitchen · closed</StateLabel>
+        <StateLabel>Meals · not delivering</StateLabel>
         <View accessibilityLiveRegion="polite" style={styles.closed}>
-          <Icon name="clock" size={20} color={colors.chili} />
-          <Text style={styles.closedText}>Closed now · opens 7:00 AM</Text>
+          <Icon name="clock" size={20} color={colors.ink2} />
+          <Text style={styles.closedText}>Meals are back at 7:00 AM</Text>
         </View>
         <View style={styles.dishCard}>
-          <Tap
-            accessibilityRole="link"
-            onPress={() => nav.navigate('Meal')}
-            style={styles.dishLink}
-          >
-            <View style={styles.flex}>
-              <View style={styles.nameRow}>
-                <DietMark type="veg" style={styles.mark4} />
-                <Text style={styles.name16}>Berry muesli yogurt bowl</Text>
-              </View>
-              <Text style={styles.dishDesc} numberOfLines={2}>
-                Thick yogurt, no-added-sugar muesli, fresh berries and dates
-              </Text>
-              <View style={styles.dishNumbers}>
-                <Kcal value={340} />
-                <Text style={type.price} numberOfLines={1}>
-                  ₹199
-                </Text>
-              </View>
-              <Text style={styles.dishProtein}>14 g protein</Text>
-            </View>
-            <View style={styles.dishPhotoBox}>
-              <Image
-                source={images.berryMuesliBowl}
-                style={styles.dishPhoto}
-                resizeMode="cover"
-              />
-            </View>
-          </Tap>
-          <View style={styles.schedule}>
-            <Tap
-              accessibilityLabel="Schedule Berry muesli yogurt bowl"
-              style={styles.scheduleHit}
-            >
-              <View style={styles.schedulePill}>
-                <Text style={styles.scheduleText}>Schedule</Text>
-              </View>
-            </Tap>
-          </View>
+          <DishRow
+            photo={images.berryMuesliBowl}
+            diet="veg"
+            name="Berry muesli yogurt bowl"
+            usp="No added sugar"
+            kcal={340}
+            price="₹199"
+            protein="14 g protein"
+            action={
+              <Tap
+                accessibilityLabel="Schedule Berry muesli yogurt bowl"
+                style={styles.scheduleHit}
+              >
+                <View style={styles.schedulePill}>
+                  <Text style={styles.scheduleText}>Schedule</Text>
+                </View>
+              </Tap>
+            }
+          />
         </View>
       </View>
 
@@ -210,13 +219,21 @@ export default function ProductStatesScreen() {
           <Button
             variant="secondary"
             label="Remove kcal filter"
-            left={<Icon name="x" size={20} color={colors.forestInk} />}
+            left={<Icon name="x" size={20} color={colors.ink} />}
             style={styles.removeFilter}
           />
           <Text style={styles.orTry}>Or try</Text>
           <View style={styles.suggestions}>
-            <Chip label="Paneer bowls" onPress={() => nav.navigate('Listing')} />
-            <Chip label="Millet meals" onPress={() => nav.navigate('Listing')} />
+            <PillChip
+              label="Paneer bowls"
+              accessibilityRole="link"
+              onPress={() => nav.navigate('Listing')}
+            />
+            <PillChip
+              label="Millet meals"
+              accessibilityRole="link"
+              onPress={() => nav.navigate('Listing')}
+            />
           </View>
         </View>
       </View>
@@ -239,57 +256,137 @@ function Note({ label, text }: { label: string; text: string }) {
   );
 }
 
-/**
- * 200px meal card: photo + name link to the meal, ADD outside the link.
- * ADD turns into the compact stepper (and back at 0).
- */
-function MealCard({
-  onOpen,
-  initialQty,
-}: {
-  onOpen: () => void;
-  initialQty: number;
-}) {
+/** Grabber, then the H3 title and a 44px close button (−10 right). */
+function SheetHead({ title }: { title: string }) {
   return (
-    <View style={styles.card}>
-      <Tap accessibilityRole="link" onPress={onOpen} pressScale={0.99}>
-        <View style={styles.cardPhoto}>
-          <PhotoPlaceholder style={styles.cardPlaceholder} />
-          <Badge tone="protein" label="28 g protein" style={styles.cardBadge} />
-        </View>
-        <View style={styles.cardText}>
-          <View style={styles.cardName}>
-            <View style={styles.nameRow}>
-              <DietMark type="veg" style={styles.mark3} />
-              <Text style={styles.name15}>{MEAL}</Text>
-            </View>
-          </View>
-          <Text style={styles.kitchen} numberOfLines={1}>
-            Green Fork Kitchen
-          </Text>
-        </View>
-      </Tap>
-      <View style={styles.cardFoot}>
-        <View>
-          <Kcal value={420} />
-          <Text style={type.price} numberOfLines={1}>
-            ₹249
-          </Text>
-        </View>
-        <AddOrStepper initialQty={initialQty} name={MEAL} />
+    <>
+      <View style={styles.grabber} />
+      <View style={styles.sheetHead}>
+        <Text style={type.h3} accessibilityRole="header">
+          {title}
+        </Text>
+        <Tap accessibilityLabel="Close" style={styles.close}>
+          <Icon name="x" size={20} color={colors.ink} />
+        </Tap>
       </View>
+    </>
+  );
+}
+
+/** Lime "View cart" on an Ink toast, 44px hit pulled into the padding. */
+function ToastLink({ onPress, offset }: { onPress: () => void; offset: number }) {
+  return (
+    <Tap
+      accessibilityRole="link"
+      onPress={onPress}
+      style={[styles.toastAction, { marginVertical: -offset }]}
+    >
+      <Text style={styles.toastActionText}>View cart</Text>
+    </Tap>
+  );
+}
+
+/**
+ * Diet sheet (07.3): the five diet tiles in their own colours (Jain spans
+ * both columns), the allergies line with Edit, then Apply. Starts on the
+ * saved diet; Apply saves the pick.
+ */
+function DietSheet() {
+  const nav = useNav();
+  const { diet, allergies, setDiet } = useDiet();
+  const [pick, setPick] = useState<Diet>(diet);
+  const allergyText = allergies.length
+    ? allergies.map(allergyLabel).join(', ')
+    : 'None';
+  return (
+    <View style={styles.sheet}>
+      <SheetHead title="Your diet" />
+      <View accessibilityRole="radiogroup" accessibilityLabel="Diet" style={styles.tiles}>
+        {DIETS.map(d => (
+          <DietTile
+            key={d.value}
+            diet={d.value}
+            label={d.label}
+            note={d.note}
+            selected={pick === d.value}
+            onPress={() => setPick(d.value)}
+          />
+        ))}
+      </View>
+      <View style={styles.allergies}>
+        <Text style={styles.allergiesLabel}>Allergies</Text>
+        <Text style={styles.allergiesValue} numberOfLines={1}>
+          · {allergyText}
+        </Text>
+        <Tap
+          accessibilityRole="link"
+          accessibilityLabel="Edit allergies"
+          onPress={() => nav.navigate('Diet')}
+          style={styles.edit}
+        >
+          <Text style={type.link}>Edit</Text>
+        </Tap>
+      </View>
+      <Button label="Apply" onPress={() => setDiet(pick)} style={styles.apply} />
     </View>
+  );
+}
+
+/**
+ * Diet tile: min-height 76, r18, the diet's tint, 16px mark + 16/22 700
+ * label in the diet colour, 12/16 Ink-2 note. Selected: 2px border in
+ * the diet colour (padding −1) and a 22px check disc at 9/9.
+ */
+function DietTile({
+  diet,
+  label,
+  note,
+  selected,
+  onPress,
+}: {
+  diet: Diet;
+  label: string;
+  note: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const c = colors.diet[diet];
+  return (
+    <Tap
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label}, ${note}`}
+      onPress={onPress}
+      pressScale={0.99}
+      style={[
+        styles.tile,
+        diet === 'jain' ? styles.tileWide : null,
+        { backgroundColor: c.bg },
+        selected ? [styles.tileOn, { borderColor: c.fg }] : styles.tileOff,
+      ]}
+    >
+      <View style={styles.tileHead}>
+        <DietMark type={diet} size={16} />
+        <Text style={[styles.tileLabel, { color: c.fg }]}>{label}</Text>
+      </View>
+      <Text style={styles.tileNote}>{note}</Text>
+      {selected ? (
+        <View style={[styles.tileCheck, { backgroundColor: c.fg }]}>
+          <Icon name="check" size={12} strokeWidth={3} color="#FFFFFF" />
+        </View>
+      ) : null}
+    </Tap>
   );
 }
 
 const styles = StyleSheet.create({
   board: { paddingTop: 20, paddingHorizontal: 20 },
-  flex: { flex: 1, minWidth: 0 },
   h1: { marginTop: 4 },
   section: { marginTop: 32 },
   stateLabel: { ...type.eyebrow, color: colors.ink3 },
+  mt12: { marginTop: 12 },
 
-  // Diet sheet
+  // Sheets over the scrim
   scrim: {
     marginTop: 12,
     marginHorizontal: -20,
@@ -304,12 +401,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
+  rulesSheet: { paddingBottom: 12 },
   grabber: {
     width: 36,
     height: 4,
     alignSelf: 'center',
     borderRadius: 999,
-    backgroundColor: colors.mapLine,
+    backgroundColor: GRABBER,
   },
   sheetHead: {
     marginTop: 8,
@@ -326,55 +424,90 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetSub: { fontSize: 13, lineHeight: 18, color: colors.ink3 },
-  diets: { marginTop: 16, gap: 12 },
-  apply: { marginTop: 20 },
+
+  // Diet tiles
+  tiles: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: {
+    flexGrow: 1,
+    flexBasis: '40%',
+    minHeight: 76,
+    borderRadius: 18,
+    justifyContent: 'center',
+  },
+  tileWide: { flexBasis: '100%' },
+  tileOff: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  tileOn: { paddingVertical: 11, paddingHorizontal: 13, borderWidth: 2 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tileLabel: { ...ff('body', 700), fontSize: 16, lineHeight: 22 },
+  tileNote: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.ink2 },
+  tileCheck: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 22,
+    height: 22,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  allergies: {
+    marginTop: 12,
+    minHeight: 52,
+    paddingVertical: 4,
+    paddingRight: 4,
+    paddingLeft: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  allergiesLabel: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.ink },
+  allergiesValue: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: colors.ink2 },
+  edit: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  apply: { marginTop: 16 },
+
+  // Rules sheet
+  rules: { marginTop: 12 },
+  rule: {
+    minHeight: 44,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  ruleBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  ruleIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: colors.lilac,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ruleText: { ...ff('body', 500), flex: 1, fontSize: 15, lineHeight: 20, color: colors.ink },
+  more: {
+    marginTop: 4,
+    height: 44,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  moreText: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.violetDeep },
 
   // Add · added
   pair: { marginTop: 12, flexDirection: 'row', gap: 14 },
   pairGap: { marginTop: 16 },
   note: { flex: 1, minWidth: 0, paddingTop: 4 },
   noteText: { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.ink2 },
-  card: {
-    width: 200,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
-  cardPhoto: { height: 112 },
-  cardPlaceholder: { width: '100%', height: 112 },
-  cardBadge: { position: 'absolute', left: 10, top: 10 },
-  cardText: { paddingTop: 12, paddingHorizontal: 12 },
-  cardName: { height: 40, overflow: 'hidden' },
-  cardFoot: {
-    marginTop: 'auto',
-    paddingTop: 8,
-    paddingHorizontal: 12,
-    paddingBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  mark3: { marginTop: 3 },
-  mark4: { marginTop: 4 },
-  name15: {
-    ...ff('body', 600),
-    flexShrink: 1,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.forestInk,
-  },
-  name16: {
-    ...ff('body', 600),
-    flexShrink: 1,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.forestInk,
-  },
-  kitchen: { marginTop: 2, fontSize: 13, lineHeight: 18, color: colors.ink3 },
 
   bleed: { marginTop: 16, marginHorizontal: -20 },
   toast: {
@@ -384,10 +517,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 14,
-    backgroundColor: colors.forestInk,
+    backgroundColor: colors.ink,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  overToast: {
+    marginBottom: 0,
+    minHeight: 56,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 16,
   },
   toastText: {
     ...ff('body', 500),
@@ -397,38 +537,37 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: '#FFFFFF',
   },
-  toastAction: { minHeight: 44, justifyContent: 'center', marginVertical: -12 },
-  toastActionText: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.turmeric },
+  toastStrong: ff('body', 600),
+  toastMuted: { color: colors.onDarkMuted },
+  toastAction: {
+    minHeight: 44,
+    paddingHorizontal: 8,
+    marginHorizontal: -8,
+    justifyContent: 'center',
+  },
+  toastActionText: { ...ff('body', 600), fontSize: 14, lineHeight: 20, color: colors.lime },
 
   // Item · sold out
-  soldOut: {
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 18,
+  soldOutDim: {
+    position: 'absolute',
+    zIndex: 1,
+    top: 12,
+    left: 12,
+    width: 84,
+    height: 84,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.5)',
   },
-  soldOutLink: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  soldOutPhoto: { width: 84, height: 84, borderRadius: 14, opacity: 0.5 },
-  proteinMeta: {
-    ...ff('body', 600),
-    marginTop: 2,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.proteinBlue,
-  },
-  soldOutNumbers: { marginTop: 8 },
-  soldOutTag: { position: 'absolute', right: 12, bottom: 12, height: 44, justifyContent: 'center' },
+  soldOut: { height: 44, marginBottom: -4, justifyContent: 'center' },
   soldOutText: { ...ff('body', 600), fontSize: 13, lineHeight: 18, color: colors.ink3 },
 
-  // Kitchen · closed
+  // Meals · not delivering
   closed: {
     marginTop: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 14,
-    backgroundColor: colors.chiliMist,
+    backgroundColor: colors.lilac,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -438,7 +577,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
-    color: colors.chili,
+    color: colors.ink,
   },
   dishCard: {
     marginTop: 12,
@@ -448,26 +587,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
   },
-  dishLink: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, padding: 16 },
-  dishDesc: { marginTop: 4, fontSize: 13, lineHeight: 18, color: colors.ink3 },
-  dishNumbers: { marginTop: 10, flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  dishProtein: {
-    ...ff('body', 600),
-    marginTop: 2,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.proteinBlue,
-  },
-  dishPhotoBox: { width: 112, height: 130 },
-  dishPhoto: { width: 112, height: 112, borderRadius: 14 },
-  schedule: {
-    position: 'absolute',
-    top: 106,
-    right: 16,
-    width: 112,
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
   scheduleHit: { height: 44, paddingVertical: 4, justifyContent: 'center' },
   schedulePill: {
     height: 36,
@@ -475,7 +594,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: colors.forestInk,
+    borderColor: colors.ink,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -485,7 +604,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     letterSpacing: 0,
-    color: colors.forestInk,
+    color: colors.ink,
   },
 
   // Search · no results
@@ -494,7 +613,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: colors.stone,
+    backgroundColor: colors.lilac,
     alignItems: 'center',
     justifyContent: 'center',
   },

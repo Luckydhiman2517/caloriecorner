@@ -1,4 +1,5 @@
 apply plugin: "com.android.application"
+apply plugin: "com.google.gms.google-services" // reads android/app/google-services.json
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 

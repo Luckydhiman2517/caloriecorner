@@ -5,7 +5,7 @@ import { ff } from '../theme/fonts';
 
 /**
  * Drop-in replacement for React Native's Text with the app defaults:
- * Inter 400, 15px, Forest Ink. Always use this instead of RN `Text`.
+ * Inter 400, 15px, Ink. Always use this instead of RN `Text`.
  * Pick weights with `ff()` — never `fontWeight`.
  */
 export function Text({ style, ...rest }: ComponentProps<typeof RNText>) {
@@ -23,6 +23,6 @@ const styles = StyleSheet.create({
   base: {
     ...ff('body', 400),
     fontSize: 15,
-    color: colors.forestInk,
+    color: colors.ink,
   },
 });

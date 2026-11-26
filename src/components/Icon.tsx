@@ -88,6 +88,7 @@ const ICONS = {
   calendar: [{ r: [3, 5, 18, 16, 2] }, { p: 'M3 10h18M8 3v4M16 3v4' }],
   sortDown: [{ p: 'M4 6h10M4 12h7M4 18h4' }, { p: 'M18 6v12M15 15l3 3 3-3' }],
   flag: [{ p: 'M5 21V4h11l-1.5 4L16 12H5' }],
+  pencil: [{ p: 'M4 20h4L19 9l-4-4L4 16v4z' }, { p: 'M13.5 6.5l4 4' }],
   tag: [{ p: 'M20 12.5l-7.5 7.5L3 10.5V3h7.5z' }, { c: [7.5, 7.5, 1.5] }],
   share: [
     { c: [18, 5, 3] },
@@ -126,6 +127,45 @@ const ICONS = {
       p: 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z',
     },
   ],
+  /** Welcome "Continue with phone" (taller than `phone`). */
+  mobile: [{ r: [6, 2.5, 12, 19, 2.5] }, { p: 'M10.5 18.5h3' }],
+  /** Sort · low to high (14px, stroke 2.2). */
+  arrowUp: [{ p: 'M12 19V5M6 11l6-6 6 6' }],
+  /** Sort · high to low (14px, stroke 2.2). */
+  arrowDown: [{ p: 'M12 5v14M6 13l6 6 6-6' }],
+  /** "Rules we swear by" row. */
+  shieldCheck: [
+    { p: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z' },
+    { p: 'M8.5 12l2.5 2.5 4.5-5' },
+  ],
+  /** Home "Browse meals": Breakfast. */
+  sun: [
+    { c: [12, 12, 4] },
+    {
+      p: 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+    },
+  ],
+  /** Home "Browse meals": Bowls. */
+  bowl: [
+    { p: 'M3.5 11h17a8.5 8.5 0 0 1-17 0z' },
+    { p: 'M9 21h6' },
+    { p: 'M9 3.5c-.8 1 .8 2 0 3M12 2.5c-.8 1 .8 2 0 3M15 3.5c-.8 1 .8 2 0 3' },
+  ],
+  /** Home "Browse meals": Snacks. */
+  apple: [
+    {
+      p: 'M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06z',
+    },
+    { p: 'M10 2c1 .5 2 2 2 5' },
+  ],
+  /** Cart states · payment failed (repeat customer): food keeps cooking. */
+  bowlHot: [
+    { p: 'M3 11h18' },
+    { p: 'M5 11v2a6 6 0 0 0 6 6h2a6 6 0 0 0 6-6v-2' },
+    { p: 'M9 4.5c0 1.5 1 1.5 1 3M14 4.5c0 1.5 1 1.5 1 3' },
+  ],
+  /** Cart states · payment timer pill. */
+  timer: [{ c: [12, 13, 8] }, { p: 'M12 9v4l2.5 1.5M10 2h4' }],
 } satisfies Record<string, Shape[]>;
 
 /** Filled (not stroked) icons. */
@@ -154,7 +194,7 @@ type Props = {
 export function Icon({
   name,
   size = 20,
-  color = colors.forestInk,
+  color = colors.ink,
   strokeWidth,
 }: Props) {
   if (name in FILLED) {
