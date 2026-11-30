@@ -26,11 +26,11 @@ import { TermsLine } from './TermsLine';
 
 /** Photo block height; the Ink sheet overlaps its last 28px. */
 const HERO_H = 612;
-/** muesli-bowl-hero.jpg is 1179×640. */
-const PHOTO_W = 1179;
-const PHOTO_H = 640;
-/** CSS `object-position: 38% 50%`. */
-const PHOTO_X = 0.38;
+/** welcome-bowl-hero.jpg is 941×1672 (portrait, so it covers the block sharply). */
+const PHOTO_W = 941;
+const PHOTO_H = 1672;
+/** CSS `object-position: 50% 50%`: the bowl stays centred. */
+const PHOTO_X = 0.5;
 const PHOTO_Y = 0.5;
 
 /** 1.1 Welcome — design file: Onboard-Welcome.dc.html */
@@ -61,10 +61,10 @@ export default function WelcomeScreen() {
     <Screen background={colors.ink} bottomGap={0} contentStyle={styles.content}>
       <View style={styles.hero}>
         <Image
-          source={images.muesliBowlHero}
+          source={images.welcomeBowlHero}
           accessible
           accessibilityRole="image"
-          accessibilityLabel="Top-down bowl of yogurt with muesli, berries and dates"
+          accessibilityLabel="Bowl of yogurt with granola, almonds, berries and banana"
           style={[styles.photo, photo]}
           resizeMode="cover"
         />
@@ -114,7 +114,6 @@ export default function WelcomeScreen() {
           Welcome to{'\n'}
           <Span style={styles.h1Accent}>Calorie Corner</Span>
         </Text>
-        <Text style={styles.lede}>{"India's calorie-first food app."}</Text>
 
         <View style={styles.spacer} />
 
@@ -170,12 +169,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   h1Accent: { color: colors.lime },
-  lede: {
-    marginTop: 10,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.onDarkMuted,
-  },
   spacer: { flexGrow: 1, minHeight: 24 },
   cta: { gap: 10 },
   terms: { marginTop: 12 },

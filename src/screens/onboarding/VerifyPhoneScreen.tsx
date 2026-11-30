@@ -13,6 +13,7 @@ import {
   sendCode,
 } from '../../auth/phoneVerifier';
 import { routeFor } from '../../auth/routing';
+import { devCodeEnabled } from '../../config/env';
 import {
   Button,
   Icon,
@@ -312,7 +313,7 @@ export default function VerifyPhoneScreen() {
           }}
         />
         {error ? <FormError message={error} /> : null}
-        {__DEV__ && challenge?.devCode ? (
+        {devCodeEnabled && challenge?.devCode ? (
           <DevCode
             code={challenge.devCode}
             onFill={() => {
@@ -367,20 +368,22 @@ export default function VerifyPhoneScreen() {
 }
 
 /**
- * Dev builds only: the code, when the app knows it — the development API
- * returns it (OTP_DEV_SHOW_CODE) or it is a Firebase test number. Lets you
- * sign in with any number while no SMS is sent. Release builds never get a
- * code (PhoneChallenge.devCode is dropped there).
+ * Dev builds, and internal release builds with SHOW_DEV_CODE=true
+ * (config/env devCodeEnabled): the code, when the app knows it — the
+ * development API returns it (OTP_DEV_SHOW_CODE) or it is a Firebase test
+ * number. Lets you sign in with any number while no SMS is sent. Other
+ * builds never get a code (PhoneChallenge.devCode is dropped there).
  */
 function DevCode({ code, onFill }: { code: string; onFill: () => void }) {
+  const build = __DEV__ ? 'DEV BUILD' : 'TEST BUILD';
   return (
     <View style={styles.devCode}>
       <View
         style={styles.devCodeBody}
         accessible
-        accessibilityLabel={`Development build. Your code is ${code.split('').join(' ')}`}
+        accessibilityLabel={`${__DEV__ ? 'Development' : 'Test'} build. Your code is ${code.split('').join(' ')}`}
       >
-        <Text style={styles.devCodeLabel}>DEV BUILD · YOUR CODE</Text>
+        <Text style={styles.devCodeLabel}>{`${build} · YOUR CODE`}</Text>
         <Text style={styles.devCodeValue} selectable>
           {code}
         </Text>

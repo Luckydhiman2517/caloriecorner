@@ -57,6 +57,7 @@ const ENV = (
 ).process.env;
 
 jest.mock('../../src/config/env', () => ({
+  ...jest.requireActual('../../src/config/env'),
   getConfig: () => ({
     apiBaseUrl: (globalThis as any).process.env.API_E2E_URL,
     timeoutMs: 10000,

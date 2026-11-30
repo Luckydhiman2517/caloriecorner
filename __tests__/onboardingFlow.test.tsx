@@ -25,6 +25,7 @@ import {
 } from './helpers/http';
 
 jest.mock('../src/config/env', () => ({
+  ...jest.requireActual('../src/config/env'),
   getConfig: () => ({ apiBaseUrl: 'https://api.test', timeoutMs: 2000 }),
 }));
 
@@ -1096,4 +1097,19 @@ test('Saved addresses: Add new address saves it (not as the default) and comes b
   expect(visible('Address added.')).toBe(true);
   expect(visible('Flat 9, Lake View')).toBe(true);
   expect(visible('What are you eating for?')).toBe(false);
+});
+
+/* ───────────── Login: server not answering ───────────── */
+
+test('Login: when a tunnel or host answers instead of the API, it says the server is not answering', async () => {
+  calls = installFetch(c =>
+    c.path === '/auth/providers' ? ok({ providers: [{ name: 'phone', capabilities: [], settings: { verifier: 'otp' } }] }) : { status: 530, body: '<html>Cloudflare tunnel error</html>' },
+  );
+  await launch();
+  await tap('Continue with phone');
+  expect(visible('Server address')).toBe(false); // no server box on Login
+  await type('Mobile number', '90000 00002');
+  await tap('Get OTP');
+  expect(visible("Calorie Corner's server isn't answering right now. Try again in a moment.")).toBe(true);
+  expect(visible('Something went wrong on our side')).toBe(false);
 });

@@ -31,6 +31,8 @@ export type RequestOptions = {
 };
 
 const NETWORK = "Can't reach Calorie Corner. Check your connection.";
+const SERVER_UNREACHABLE =
+  "Calorie Corner's server isn't answering right now. Try again in a moment.";
 
 let accessToken: string | null = null;
 /** Bumped whenever the session starts or ends, so stale refreshes are dropped. */
@@ -187,6 +189,20 @@ async function send<T>(
 
     if (res.ok && json?.success === true) {
       return json.data as T;
+    }
+    // The API always answers with its { success, … } envelope. A failure
+    // without one came from something in front of it — a tunnel that's down
+    // (Cloudflare 530, ngrok "endpoint offline"), a sleeping or missing host
+    // (Render 404/502) — so the API wasn't reached. Treat it like being
+    // offline (status 0): it says "server isn't answering" and never ends the
+    // session.
+    if (!res.ok && typeof json?.success !== 'boolean') {
+      throw new ApiError({
+        status: 0,
+        code: 'SERVER_UNREACHABLE',
+        message: SERVER_UNREACHABLE,
+        details: { httpStatus: res.status },
+      });
     }
     const err = (json?.error ?? {}) as {
       code?: string;

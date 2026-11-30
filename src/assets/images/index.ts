@@ -3,7 +3,9 @@
  * Comment = the alt text the design uses for it.
  */
 export const images = {
-  /** 1179×640 · "Top-down bowl of yogurt with muesli, berries and dates" — Welcome hero, grocery hero */
+  /** 941×1672 · "Bowl of yogurt with granola, almonds, raspberries, blueberries and banana" — Welcome hero */
+  welcomeBowlHero: require('./welcome-bowl-hero.jpg'),
+  /** 1179×640 · "Top-down bowl of yogurt with muesli, berries and dates" — grocery hero */
   muesliBowlHero: require('./muesli-bowl-hero.jpg'),
   /** 951×477 · "Berry muesli yogurt bowl" — meal cards */
   berryMuesliBowl: require('./berry-muesli-bowl.jpg'),

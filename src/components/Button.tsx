@@ -79,6 +79,7 @@ export function TextLink({
   style,
   textStyle,
   right,
+  accessibilityLabel,
 }: {
   label: string;
   onPress?: () => void;
@@ -86,10 +87,12 @@ export function TextLink({
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   right?: ReactNode;
+  accessibilityLabel?: string;
 }) {
   return (
     <Tap
       accessibilityRole="link"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={[styles.link, style]}
       hitSlop={{ left: 8, right: 8 }}

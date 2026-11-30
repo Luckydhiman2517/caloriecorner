@@ -102,6 +102,9 @@ export function errorMessage(e: unknown): string {
       return NETWORK;
     case 'TIMEOUT':
       return 'Calorie Corner is taking too long to answer. Try again.';
+    case 'SERVER_UNREACHABLE':
+      // A tunnel or host answered instead of the API (api/client.ts).
+      return "Calorie Corner's server isn't answering right now. Try again in a moment.";
     case 'CONFIG_ERROR':
       return e.message;
     case 'RATE_LIMITED':

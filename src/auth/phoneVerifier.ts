@@ -15,6 +15,7 @@ import {
 import { trackBusy } from '../api/busy';
 import { ApiError, isApiError } from '../api/errors';
 import type { OtpChallengeDto, PhoneProof } from '../api/types';
+import { devCodeEnabled } from '../config/env';
 import { FIREBASE_TEST_CODE, FIREBASE_TEST_NUMBERS } from './firebaseTestNumbers';
 
 /**
@@ -123,7 +124,7 @@ function toChallenge(
     resendAt: now + Math.max(0, dto.resendAfterSeconds) * 1000,
     expiresAt: now + Math.max(0, dto.expiresInSeconds) * 1000,
     resendsRemaining: dto.resendsRemaining,
-    ...(__DEV__ && dto.devCode ? { devCode: dto.devCode } : {}),
+    ...(devCodeEnabled && dto.devCode ? { devCode: dto.devCode } : {}),
   };
 }
 

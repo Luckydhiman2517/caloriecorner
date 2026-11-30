@@ -10,7 +10,7 @@ import {
   request,
   startSession,
 } from '../src/api/client';
-import { ApiError } from '../src/api/errors';
+import { ApiError, errorMessage } from '../src/api/errors';
 import { tokenStore } from '../src/auth/tokenStore';
 import {
   clearKeychain,
@@ -94,12 +94,31 @@ describe('requests', () => {
     expect((await rejection(request('POST', '/x'))).retryAfterSeconds).toBe(60);
   });
 
-  test('a non-JSON error page still gives a useful code', async () => {
-    installFetch(() => ({ status: 502 }));
-    expect(await rejection(request('GET', '/x'))).toMatchObject({
-      status: 502,
-      code: 'HTTP_502',
+  test('an error page from a tunnel or host (no API envelope) means the server is not answering', async () => {
+    // Cloudflare tunnel down (530), host up but API down (502), ngrok/Render "nothing here" (404).
+    for (const status of [530, 502, 503, 404]) {
+      installFetch(() => ({ status, body: status === 404 ? undefined : '<html>error</html>' }));
+      const e = await rejection(request('POST', '/auth/otp/request', { body: {} }));
+      expect(e).toMatchObject({ status: 0, code: 'SERVER_UNREACHABLE', details: { httpStatus: status } });
+      expect(errorMessage(e)).toBe(
+        "Calorie Corner's server isn't answering right now. Try again in a moment.",
+      );
+    }
+    // The API's own errors keep their code.
+    installFetch(() => fail(500, 'INTERNAL_ERROR'));
+    expect(await rejection(request('GET', '/x'))).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
+  });
+
+  test('a tunnel error while refreshing keeps the session (it is not a refused token)', async () => {
+    await startSession({ accessToken: jwt(-5), refreshToken: rt(1) });
+    const ended = jest.fn();
+    onSessionEnded(ended);
+    installFetch(() => ({ status: 403, body: '<html>blocked</html>' }));
+    expect(await rejection(request('GET', '/users/me', { auth: true }))).toMatchObject({
+      code: 'SERVER_UNREACHABLE',
     });
+    expect(ended).not.toHaveBeenCalled();
+    expect(await tokenStore.get()).toBe(rt(1));
   });
 
   test('NETWORK_ERROR when the request cannot be sent', async () => {

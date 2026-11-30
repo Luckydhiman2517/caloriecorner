@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { API_BASE_URL, API_TIMEOUT_MS } from '@env';
+import { API_BASE_URL, API_TIMEOUT_MS, SHOW_DEV_CODE } from '@env';
 
 /**
  * Build-time app settings, read from `.env` (`.env.production` for release
@@ -67,6 +67,16 @@ export function resolveTimeout(raw: string | undefined): number {
   }
   return Math.min(60000, Math.max(1000, Math.round(n)));
 }
+
+/**
+ * Whether the code screen shows the code the API returns (OTP_DEV_SHOW_CODE,
+ * "DEV BUILD · YOUR CODE" + Fill in): always in development; in a release
+ * build only when its .env sets SHOW_DEV_CODE=true (internal test builds
+ * while no SMS is sent — never the store build). A production API never
+ * returns the code either way.
+ */
+export const devCodeEnabled =
+  __DEV__ || /^(1|true|yes)$/i.test((SHOW_DEV_CODE ?? '').trim());
 
 let cached: AppConfig | null = null;
 
