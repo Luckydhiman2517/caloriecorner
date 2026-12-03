@@ -133,7 +133,59 @@ function retryAfterOf(res: Response, details: unknown): number | undefined {
   return typeof fromBody === 'number' && fromBody > 0 ? fromBody : undefined;
 }
 
+/**
+ * Waits before each retry while the server is briefly out of reach (a deploy
+ * or the server's watchdog restarting the API takes a few seconds). The food
+ * loader stays up meanwhile, so the user sees a wait, not an error.
+ */
+const RETRY_DELAYS_MS = [1000, 2000, 3000, 4000];
+let retryDelaysMs = RETRY_DELAYS_MS;
+
+/**
+ * Worth sending again? Only when repeating can't do anything twice:
+ * - 502/503 from the proxy in front of the API: it never reached the API
+ *   (restarting), so any method is safe;
+ * - a dropped connection or a proxy timeout (504): reads only. A write may
+ *   already have happened, and a refresh token sent twice ends the session.
+ */
+function retryable(e: unknown, method: Method): boolean {
+  if (!(e instanceof ApiError) || e.status !== 0) {
+    return false;
+  }
+  const httpStatus = (e.details as { httpStatus?: unknown } | undefined)
+    ?.httpStatus;
+  if (e.code === 'SERVER_UNREACHABLE' && (httpStatus === 502 || httpStatus === 503)) {
+    return true;
+  }
+  return (
+    method === 'GET' &&
+    (e.code === 'NETWORK_ERROR' ||
+      (e.code === 'SERVER_UNREACHABLE' && httpStatus === 504))
+  );
+}
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
 async function send<T>(
+  method: Method,
+  path: string,
+  opts: RequestOptions,
+  token: string | null,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await sendOnce<T>(method, path, opts, token);
+    } catch (e) {
+      const wait = retryDelaysMs[attempt];
+      if (wait === undefined || !retryable(e, method)) {
+        throw e;
+      }
+      await sleep(wait);
+    }
+  }
+}
+
+async function sendOnce<T>(
   method: Method,
   path: string,
   opts: RequestOptions,
@@ -340,4 +392,6 @@ export function __resetClientForTests() {
   generation += 1;
   refreshing = null;
   sessionEndedListener = null;
+  // Retries still happen in tests, without the real waits.
+  retryDelaysMs = RETRY_DELAYS_MS.map(() => 0);
 }

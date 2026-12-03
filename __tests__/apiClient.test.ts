@@ -121,6 +121,49 @@ describe('requests', () => {
     expect(await tokenStore.get()).toBe(rt(1));
   });
 
+  test('retries while the proxy says the API is restarting (502/503), for any method', async () => {
+    for (const method of ['GET', 'POST'] as const) {
+      let n = 0;
+      const calls = installFetch(() =>
+        ++n <= 2 ? { status: n === 1 ? 502 : 503, body: '<html>bad gateway</html>' } : ok({ done: true }),
+      );
+      await expect(request(method, '/x', method === 'POST' ? { body: {} } : {})).resolves.toEqual({ done: true });
+      expect(calls).toHaveLength(3);
+    }
+  });
+
+  test('gives up after 4 retries and says the server is not answering', async () => {
+    const calls = installFetch(() => ({ status: 502, body: '<html>bad gateway</html>' }));
+    expect(await rejection(request('GET', '/x'))).toMatchObject({ code: 'SERVER_UNREACHABLE' });
+    expect(calls).toHaveLength(5);
+  });
+
+  test('a dropped connection is retried for reads only (a write may already have happened)', async () => {
+    let n = 0;
+    (globalThis as any).fetch = jest.fn(async () => {
+      n += 1;
+      if (n === 1) {
+        throw new TypeError('Network request failed');
+      }
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ success: true, data: 'read' }) };
+    });
+    await expect(request('GET', '/x')).resolves.toBe('read');
+    expect(n).toBe(2);
+
+    const post = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    });
+    (globalThis as any).fetch = post;
+    expect(await rejection(request('POST', '/orders', { body: {} }))).toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  test('API errors are never retried', async () => {
+    const calls = installFetch(() => fail(500, 'INTERNAL_ERROR'));
+    await rejection(request('GET', '/x'));
+    expect(calls).toHaveLength(1);
+  });
+
   test('NETWORK_ERROR when the request cannot be sent', async () => {
     (globalThis as any).fetch = jest.fn(async () => {
       throw new TypeError('Network request failed');
