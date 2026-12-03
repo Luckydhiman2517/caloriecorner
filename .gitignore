@@ -81,9 +81,8 @@ yarn-error.log
 .env.*
 !.env.example
 
-# Firebase app config (API key, project and client IDs). This repository is
-# public, so download your own copies from the Firebase console (Project
-# settings → Your apps) into these paths instead of committing them.
+# Firebase was removed (2026-12-03). Its config files must still never be
+# committed to this public repository if old copies are lying around.
 android/app/google-services.json
 ios/CalorieCorner/GoogleService-Info.plist
 

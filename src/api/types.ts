@@ -45,10 +45,10 @@ export type ProviderInfo = {
   displayName?: string;
   capabilities: string[];
   settings: {
-    verifier?: 'firebase' | 'otp';
+    /** "otp" (the API texts its own codes) is the only one this app supports. */
+    verifier?: string;
     allowedCountryCodes?: string[];
     codeLength?: number;
-    firebaseProjectId?: string;
   };
 };
 
@@ -71,9 +71,7 @@ export type OtpChallengeDto = {
 };
 
 /** What `credentials` holds on /auth/login for a phone sign-in. */
-export type PhoneProof =
-  | { idToken: string }
-  | { phoneNumber: string; challengeId: string; code: string };
+export type PhoneProof = { phoneNumber: string; challengeId: string; code: string };
 
 export type Goal = 'lose' | 'gain' | 'muscle' | 'maintain' | 'healthier';
 export type Activity = 'desk' | 'casual' | 'gym' | 'beast';

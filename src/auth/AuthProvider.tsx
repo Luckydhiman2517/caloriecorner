@@ -24,7 +24,6 @@ import type {
   NewAddress,
   ProfilePatch,
 } from '../api/types';
-import { endFirebaseSession } from './phoneVerifier';
 import { tokenStore } from './tokenStore';
 
 /**
@@ -136,8 +135,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     await endSession();
-    // A half-finished phone verification must not leave a Firebase user signed in.
-    await endFirebaseSession();
     signedOutLocally(null);
   }, [signedOutLocally]);
 

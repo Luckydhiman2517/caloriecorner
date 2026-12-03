@@ -5,13 +5,7 @@ import { login, reauthenticate } from '../../api/auth';
 import { errorMessage, isApiError } from '../../api/errors';
 import type { AccountView, PhoneProof } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
-import {
-  confirmCode,
-  endFirebaseSession,
-  onAutoVerified,
-  resendCode,
-  sendCode,
-} from '../../auth/phoneVerifier';
+import { proofFor, resendCode, sendCode } from '../../auth/phoneVerifier';
 import { routeFor } from '../../auth/routing';
 import { devCodeEnabled } from '../../config/env';
 import {
@@ -47,16 +41,7 @@ function useNow(ms: number) {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** Errors after which this code can't be used any more: only a new one helps. */
-const SPENT = [
-  'OTP_ATTEMPTS_EXCEEDED',
-  'OTP_EXPIRED',
-  'OTP_CHALLENGE_NOT_FOUND',
-  // Firebase mode: the API refused the ID token (too old, already used, or
-  // not a phone sign-in). A new verification gives a new token.
-  'PHONE_PROOF_EXPIRED',
-  'PHONE_PROOF_ALREADY_USED',
-  'PHONE_PROOF_INVALID',
-];
+const SPENT = ['OTP_ATTEMPTS_EXCEEDED', 'OTP_EXPIRED', 'OTP_CHALLENGE_NOT_FOUND'];
 
 /**
  * 1.4 Verify code · phone — design file: Onboard-OTP.dc.html; error and
@@ -91,23 +76,8 @@ export default function VerifyPhoneScreen() {
    * later step failed: retry that step, never the used code.
    */
   const loggedIn = useRef(false);
-  /**
-   * A login is in flight. The proof is single use, so the typed code and
-   * Android's auto-verification must never both send one.
-   */
+  /** A verification is in flight: a second tap must not send the code again. */
   const busy = useRef(false);
-
-  // Leaving without signing in (Edit number, Back): end any Firebase sign-in
-  // a confirmed code left behind. Firebase only verifies; it never keeps a
-  // session of its own.
-  useEffect(
-    () => () => {
-      if (!loggedIn.current) {
-        endFirebaseSession();
-      }
-    },
-    [],
-  );
 
   const now = useNow(preview ? 0 : 1000);
   const wait = challenge
@@ -148,14 +118,12 @@ export default function VerifyPhoneScreen() {
     if (purpose === 'reauth') {
       await reauthenticate(proof);
       loggedIn.current = true;
-      await endFirebaseSession(challenge);
       await continueToNewNumber();
       return;
     }
     if (purpose === 'change_phone') {
       const { revokedSessions, ...view } = await changePhone(proof);
       loggedIn.current = true;
-      await endFirebaseSession(challenge);
       replaceMe(view);
       nav.popTo('EditProfile', {
         notice:
@@ -169,37 +137,9 @@ export default function VerifyPhoneScreen() {
     }
     const result = await login(proof);
     loggedIn.current = true;
-    // Firebase only verified the number; the API's tokens are the session.
-    await endFirebaseSession(challenge);
     const me = await signIn(result);
     nav.reset({ index: 0, routes: [{ name: routeFor(me) }] });
   };
-
-  // Firebase on Android can read the SMS and finish verification by itself:
-  // sign in with that proof without waiting for the code to be typed.
-  useEffect(() => {
-    if (!challenge) {
-      return;
-    }
-    return onAutoVerified(challenge, async proof => {
-      if (loggedIn.current || busy.current) {
-        return;
-      }
-      busy.current = true;
-      setVerifying(true);
-      setError(null);
-      try {
-        await complete(proof);
-      } catch (e) {
-        setError(errorMessage(e));
-      } finally {
-        busy.current = false;
-        setVerifying(false);
-      }
-    });
-    // complete() reads the latest render's values; re-subscribe per challenge.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [challenge]);
 
   const verify = async () => {
     if (!challenge) {
@@ -223,13 +163,11 @@ export default function VerifyPhoneScreen() {
       } else if (loggedIn.current && purpose === 'reauth') {
         await continueToNewNumber();
       } else {
-        // OTP mode: the typed code; Firebase mode: a fresh ID token from Firebase.
-        await complete(await confirmCode(challenge, code));
+        await complete(proofFor(challenge, code));
       }
     } catch (e) {
       if (purpose === 'change_phone' && isApiError(e, 'REAUTHENTICATION_REQUIRED')) {
         try {
-          await endFirebaseSession(challenge);
           await verifyCurrentNumberFirst();
           return;
         } catch (inner) {
@@ -244,7 +182,6 @@ export default function VerifyPhoneScreen() {
         : undefined;
       if (isApiError(e, ...SPENT) || left === 0) {
         setSpent(true);
-        endFirebaseSession(challenge); // drop the used verification
       }
     } finally {
       busy.current = false;
@@ -369,10 +306,10 @@ export default function VerifyPhoneScreen() {
 
 /**
  * Dev builds, and internal release builds with SHOW_DEV_CODE=true
- * (config/env devCodeEnabled): the code, when the app knows it — the
- * development API returns it (OTP_DEV_SHOW_CODE) or it is a Firebase test
- * number. Lets you sign in with any number while no SMS is sent. Other
- * builds never get a code (PhoneChallenge.devCode is dropped there).
+ * (config/env devCodeEnabled): the code, when the development API returns it
+ * (OTP_DEV_SHOW_CODE). Lets you sign in with any number while no SMS is
+ * sent. Other builds never get a code (PhoneChallenge.devCode is dropped
+ * there).
  */
 function DevCode({ code, onFill }: { code: string; onFill: () => void }) {
   const build = __DEV__ ? 'DEV BUILD' : 'TEST BUILD';

@@ -131,35 +131,15 @@ export function errorMessage(e: unknown): string {
     case 'OTP_CHALLENGE_NOT_FOUND':
       return 'This code is no longer valid. Request a new one.';
     case 'OTP_DELIVERY_FAILED':
+      // 503: the SMS couldn't be sent right now.
       return "We couldn't send the code. Try again in a moment.";
+    case 'OTP_DESTINATION_UNSUPPORTED':
+      // 422: codes can't be texted to this number.
+      return "We can't send a code to this number. Check it and try again.";
     case 'PHONE_COUNTRY_NOT_SUPPORTED':
       return 'Only Indian (+91) numbers are supported right now.';
     case 'INVALID_PROVIDER_CREDENTIALS':
       return 'Enter a 10-digit mobile number';
-    case 'PHONE_PROOF_INVALID':
-    case 'PHONE_PROOF_EXPIRED':
-    case 'PHONE_PROOF_ALREADY_USED':
-    case 'PHONE_VERIFICATION_FAILED': {
-      // Dev builds name Firebase's own error code, so a setup problem (APNs
-      // key, URL scheme, SHA fingerprint) can be read straight off the screen.
-      const d = __DEV__
-        ? (e.details as { firebaseCode?: unknown; firebaseMessage?: unknown } | undefined)
-        : undefined;
-      const firebaseCode = typeof d?.firebaseCode === 'string' ? d.firebaseCode : null;
-      // auth/unknown says nothing; Firebase's own sentence does.
-      const detail =
-        firebaseCode === 'auth/unknown' && typeof d?.firebaseMessage === 'string'
-          ? `${firebaseCode}: ${d.firebaseMessage}`
-          : firebaseCode;
-      return `Verification failed. Request a new code.${detail ? ` (${detail})` : ''}`;
-    }
-    case 'PHONE_SMS_UNAVAILABLE':
-      // Dev builds name the usual cause so it can be fixed from the screen.
-      return __DEV__
-        ? "We couldn't send the code right now. (auth/internal-error: Firebase couldn't send the SMS. Real numbers need the Firebase project on the Blaze plan.)"
-        : "We couldn't send the code right now. Try again later.";
-    case 'PHONE_VERIFICATION_CANCELLED':
-      return 'Verification was cancelled. Try again.';
     case 'REAUTHENTICATION_REQUIRED':
       return 'For your security, verify your current number first.';
     case 'PHONE_ALREADY_REGISTERED':
@@ -169,7 +149,7 @@ export function errorMessage(e: unknown): string {
     case 'PHONE_MISMATCH':
       return 'Verify the number on your account.';
     case 'PROVIDER_OPERATION_UNSUPPORTED':
-      // The server's phone verifier changed (e.g. to Firebase) while the app was open.
+      // The server stopped offering its own codes while the app was open.
       return 'Phone sign-in was updated. Close and reopen the app, then try again.';
     case 'ACCOUNT_SUSPENDED':
     case 'ACCOUNT_DISABLED':

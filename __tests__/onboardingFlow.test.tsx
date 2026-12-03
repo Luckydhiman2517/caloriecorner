@@ -10,7 +10,6 @@ import ReactTestRenderer, {
 } from 'react-test-renderer';
 import App from '../App';
 import { __resetClientForTests } from '../src/api/client';
-import { __resetVerifierForTests } from '../src/auth/phoneVerifier';
 import { tokenStore } from '../src/auth/tokenStore';
 import {
   clearKeychain,
@@ -94,14 +93,16 @@ function targetsOf(a: Pick<Account, 'goal' | 'body' | 'calorieTarget'>) {
   };
 }
 
-function fakeApi(accounts: Account[], verifier: 'otp' | 'firebase' = 'otp') {
+function fakeApi(accounts: Account[]) {
   const byPhone = new Map(accounts.map(a => [a.phone, a]));
-  const challenges = new Map<string, { phone: string; tries: number; purpose?: string }>();
+  const challenges = new Map<
+    string,
+    { phone: string; tries: number; resends: number; purpose?: string }
+  >();
   const reauthed = new Set<string>(); // access tokens from POST /auth/reauthenticate
   const patches: any[] = []; // bodies of PATCH /users/me
   const sessions = new Map<string, Account>(); // refresh token → account
   const access = new Map<string, Account>(); // access token → account
-  const usedTokens = new Set<string>(); // Firebase ID tokens are single use
   let n = 0;
 
   const issue = (acc: Account) => {
@@ -225,7 +226,7 @@ function fakeApi(accounts: Account[], verifier: 'otp' | 'firebase' = 'otp') {
     }
     switch (`${c.method} ${c.path}`) {
       case 'GET /auth/providers':
-        return ok({ providers: [{ name: 'phone', capabilities: [], settings: { verifier } }] });
+        return ok({ providers: [{ name: 'phone', capabilities: [], settings: { verifier: 'otp' } }] });
       case 'POST /auth/otp/request': {
         const id = String(challenges.size + 1 + n * 7).padStart(24, 'a');
         const purpose: string = c.body.purpose ?? 'login';
@@ -234,29 +235,29 @@ function fakeApi(accounts: Account[], verifier: 'otp' | 'firebase' = 'otp') {
         }
         // "Verify it's you" codes go to the number on the account.
         const phone = purpose === 'reauth' && me ? me.phone : c.body.credentials.phoneNumber;
-        challenges.set(id, { phone, tries: 0, purpose });
+        challenges.set(id, { phone, tries: 0, resends: 0, purpose });
         return ok({
           challengeId: id, provider: 'phone', channel: 'sms', destination: '+91 90•••••002',
           codeLength: 6, expiresAt: 'x', resendAvailableAt: 'x', expiresInSeconds: 600,
           resendAfterSeconds: 30, attemptsAllowed: 3, resendsRemaining: 3,
         });
       }
-      case 'POST /auth/login': {
-        if (verifier === 'firebase') {
-          // The jest Firebase mock issues "firebase-id-token-for-<phone>".
-          const token: string = c.body.credentials.idToken ?? '';
-          if (!token.startsWith('firebase-id-token-for-')) {
-            return fail(401, 'PHONE_PROOF_INVALID');
-          }
-          if (usedTokens.has(token)) {
-            return fail(401, 'PHONE_PROOF_ALREADY_USED');
-          }
-          usedTokens.add(token);
-          const phone = token.slice('firebase-id-token-for-'.length);
-          const acc = byPhone.get(phone) ?? blank(phone);
-          byPhone.set(phone, acc);
-          return ok({ status: 'AUTHENTICATED', provider: 'phone', isNewUser: false, user: {}, session: {}, tokens: issue(acc) });
+      case 'POST /auth/otp/resend': {
+        const ch = challenges.get(c.body.challengeId);
+        if (!ch) {
+          return fail(401, 'OTP_CHALLENGE_NOT_FOUND');
         }
+        if (ch.resends >= 3) {
+          return fail(429, 'OTP_RESEND_LIMIT');
+        }
+        ch.resends += 1;
+        return ok({
+          challengeId: c.body.challengeId, provider: 'phone', channel: 'sms', destination: '+91 90•••••002',
+          codeLength: 6, expiresAt: 'x', resendAvailableAt: 'x', expiresInSeconds: 600,
+          resendAfterSeconds: 30, attemptsAllowed: 3, resendsRemaining: 3 - ch.resends,
+        });
+      }
+      case 'POST /auth/login': {
         const { phoneNumber, challengeId, code } = c.body.credentials;
         const ch = challenges.get(challengeId);
         if (!ch || ch.phone !== phoneNumber) {
@@ -393,7 +394,7 @@ function fakeApi(accounts: Account[], verifier: 'otp' | 'firebase' = 'otp') {
     }
   };
 
-  return { handler, sessions, byPhone, view, usedTokens, patches };
+  return { handler, sessions, byPhone, view, patches };
 }
 
 const blank = (phone: string): Account => ({
@@ -468,7 +469,6 @@ const sent = (method: string, path: string) =>
 
 beforeEach(() => {
   __resetClientForTests();
-  __resetVerifierForTests();
   clearKeychain();
 });
 
@@ -688,72 +688,6 @@ test('Log out asks first; Cancel keeps you signed in', async () => {
   expect(visible('Aarav K.')).toBe(true); // still on Account, signed in
 });
 
-test('Firebase mode: Firebase checks the code, the API gets one ID token, Firebase is signed out', async () => {
-  const { getAuth, signInWithPhoneNumber } = require('@react-native-firebase/auth');
-  const api = fakeApi([finished('+919000000001')], 'firebase');
-  calls = installFetch(api.handler);
-  await launch();
-  await tap('Continue with phone');
-  await type('Mobile number', '9000000001');
-  await tap('Get OTP');
-  expect(sent('POST', '/auth/otp/request')).toHaveLength(0); // Firebase texts the code
-  expect(signInWithPhoneNumber).toHaveBeenLastCalledWith(expect.anything(), '+919000000001');
-  expect(visible('Enter the code')).toBe(true);
-
-  await type('6-digit code', '000000');
-  await tap('Verify & continue');
-  expect(visible("That code didn't match. 2 tries left.")).toBe(true);
-  expect(sent('POST', '/auth/login')).toHaveLength(0);
-
-  await type('6-digit code', '123456');
-  await tap('Verify & continue');
-  expect(sent('POST', '/auth/login')).toHaveLength(1);
-  expect(sent('POST', '/auth/login')[0].body).toMatchObject({
-    provider: 'phone',
-    credentials: { idToken: 'firebase-id-token-for-+919000000001' },
-  });
-  expect(visible('kcal left today')).toBe(true);
-  expect(getAuth().currentUser).toBeNull(); // the API session is the only session
-});
-
-test('Firebase mode: offline after the code is confirmed, Verify again resends the same token', async () => {
-  const api = fakeApi([finished('+919000000001')], 'firebase');
-  let offline = true;
-  calls = installFetch(c => {
-    if (c.path === '/auth/login' && offline) {
-      throw new TypeError('Network request failed');
-    }
-    return api.handler(c);
-  });
-  await launch();
-  await tap('Continue with phone');
-  await type('Mobile number', '9000000001');
-  await tap('Get OTP');
-  await type('6-digit code', '123456');
-  await tap('Verify & continue');
-  expect(visible("Can't reach Calorie Corner. Check your connection.")).toBe(true);
-
-  offline = false;
-  await tap('Verify & continue');
-  expect(visible('kcal left today')).toBe(true);
-  expect(api.usedTokens.size).toBe(1);
-});
-
-test('Firebase mode: a token the API refuses means a new code, not the same one again', async () => {
-  const api = fakeApi([finished('+919000000001')], 'firebase');
-  calls = installFetch(c =>
-    c.path === '/auth/login' ? fail(401, 'PHONE_PROOF_EXPIRED') : api.handler(c),
-  );
-  await launch();
-  await tap('Continue with phone');
-  await type('Mobile number', '9000000001');
-  await tap('Get OTP');
-  await type('6-digit code', '123456');
-  await tap('Verify & continue');
-  expect(visible('Verification failed. Request a new code.')).toBe(true);
-  expect(visible('Resend code')).toBe(true); // straight away, no countdown
-});
-
 test('dev builds show the code the development API returns, and Fill in signs in', async () => {
   const api = fakeApi([finished('+919000000001')]);
   calls = installFetch(c => {
@@ -772,6 +706,50 @@ test('dev builds show the code the development API returns, and Fill in signs in
   expect(visible('123456')).toBe(true);
   await tap('Fill in');
   await tap('Verify & continue');
+  expect(visible('kcal left today')).toBe(true);
+});
+
+test('Resend code: the API resends on the same challenge, the screen starts over, the code still works', async () => {
+  const api = fakeApi([finished('+919000000001')]);
+  let challengeId = '';
+  calls = installFetch(c => {
+    const r = api.handler(c);
+    const data = (r.body as any)?.success ? (r.body as any).data : null;
+    if (data && c.path === '/auth/otp/request') {
+      challengeId = data.challengeId;
+      data.devCode = '123456';
+      data.resendAfterSeconds = 0; // "Didn't get it?" straight away
+    }
+    if (data && c.path === '/auth/otp/resend') {
+      data.devCode = '123456';
+    }
+    return r;
+  });
+  await launch();
+  await tap('Continue with phone');
+  await type('Mobile number', '9000000001');
+  await tap('Get OTP');
+  expect(visible('DEV BUILD · YOUR CODE')).toBe(true);
+  expect(visible("Didn't get it?")).toBe(true);
+
+  await type('6-digit code', '111111');
+  await tap('Verify & continue');
+  expect(visible("That code didn't match. 2 tries left.")).toBe(true);
+
+  await tap('Resend code');
+  expect(sent('POST', '/auth/otp/resend')).toHaveLength(1);
+  expect(sent('POST', '/auth/otp/resend')[0].body).toEqual({ provider: 'phone', challengeId });
+  expect(visible("That code didn't match.")).toBe(false); // the error is cleared
+  expect(visible('Resend code in')).toBe(true); // a new countdown
+  expect(visible('DEV BUILD · YOUR CODE')).toBe(true);
+
+  await tap('Fill in');
+  await tap('Verify & continue');
+  expect(sent('POST', '/auth/login').at(-1)?.body.credentials).toEqual({
+    phoneNumber: '+919000000001',
+    challengeId,
+    code: '123456',
+  });
   expect(visible('kcal left today')).toBe(true);
 });
 

@@ -1,13 +1,8 @@
 /**
  * Contract test: the app's own API code (client, verifier, routing) against
- * a REAL Calorie Corner API with the seeded personas. It asks the server
- * which phone verifier it runs and tests that mode:
- *
- * - OTP mode (PHONE_VERIFIER=otp): the full sign-in and onboarding, end to end.
- * - Firebase mode (PHONE_VERIFIER=firebase): the server side of the Firebase
- *   contract (project id, forged tokens refused, no API-sent codes). The
- *   Firebase sign-in itself needs the Firebase SDK on a device, so it is
- *   checked on the simulator with the Firebase test numbers instead.
+ * a REAL Calorie Corner API with the seeded personas: the full sign-in and
+ * onboarding, end to end, with the API's own texted codes. The server must
+ * run the OTP verifier (PHONE_VERIFIER=otp), the only one the app supports.
  *
  * Skipped unless API_E2E_URL is set:
  *
@@ -42,12 +37,7 @@ import {
 } from '../../src/api/client';
 import { ApiError, errorMessage, fieldErrors } from '../../src/api/errors';
 import type { AuthResult } from '../../src/api/types';
-import {
-  __resetVerifierForTests,
-  proofFor,
-  resendCode,
-  sendCode,
-} from '../../src/auth/phoneVerifier';
+import { proofFor, resendCode, sendCode } from '../../src/auth/phoneVerifier';
 import { routeFor } from '../../src/auth/routing';
 import { tokenStore } from '../../src/auth/tokenStore';
 
@@ -75,22 +65,16 @@ jest.setTimeout(30000);
 /** The server's phone verifier, read once before the tests. */
 let verifier: string | undefined;
 
-/** A test that only makes sense against a server in that verifier mode. */
-const modeTest =
-  (mode: 'otp' | 'firebase') =>
-  (name: string, fn: () => Promise<void>, timeout?: number) =>
-    test(
-      `[${mode}] ${name}`,
-      async () => {
-        if (verifier !== mode) {
-          return; // the server runs the other mode
-        }
-        await fn();
-      },
-      timeout,
-    );
-const otpTest = modeTest('otp');
-const firebaseTest = modeTest('firebase');
+/** A scenario that needs the server's own codes: fails clearly on any other verifier. */
+const otpTest = (name: string, fn: () => Promise<void>, timeout?: number) =>
+  test(
+    name,
+    async () => {
+      expect(verifier).toBe('otp');
+      await fn();
+    },
+    timeout,
+  );
 
 async function failure(p: Promise<unknown>): Promise<ApiError> {
   try {
@@ -122,7 +106,6 @@ async function signOutEverywhere() {
 
 beforeEach(() => {
   __resetClientForTests();
-  __resetVerifierForTests();
   (require('react-native-keychain') as { __items: Map<string, unknown> }).__items.clear();
 });
 
@@ -138,7 +121,7 @@ suite(`onboarding API at ${URL}`, () => {
     const { providers } = await request<{ providers: any[] }>('GET', '/auth/providers');
     expect(providers.map(p => p.name)).toEqual(['phone']);
     expect(providers[0].settings.allowedCountryCodes).toEqual(['91']);
-    expect(['otp', 'firebase']).toContain(verifier);
+    expect(verifier).toBe('otp');
   });
 
   test('the server rejects account calls without a token', async () => {
@@ -146,48 +129,6 @@ suite(`onboarding API at ${URL}`, () => {
     expect(local.code).toBe('AUTHENTICATION_REQUIRED');
     const server = await failure(request('GET', '/users/me'));
     expect(server).toMatchObject({ status: 401, code: 'AUTHENTICATION_REQUIRED' });
-  });
-
-  /* ───────────── Firebase mode ───────────── */
-
-  firebaseTest('the server checks tokens of the same Firebase project as the app', async () => {
-    const { providers } = await request<{ providers: any[] }>('GET', '/auth/providers');
-    // The project in android/app/google-services.json (and GoogleService-Info.plist).
-    const appProject = require('../../android/app/google-services.json').project_info.project_id;
-    expect(providers[0].settings.firebaseProjectId).toBe(appProject);
-  });
-
-  firebaseTest('codes come from Firebase, never from the API', async () => {
-    const e = await failure(
-      request('POST', '/auth/otp/request', {
-        body: { provider: 'phone', credentials: { phoneNumber: persona(1) } },
-      }),
-    );
-    expect(e.code).toBe('PROVIDER_OPERATION_UNSUPPORTED');
-  });
-
-  firebaseTest('a forged Firebase ID token is refused, with the app\'s wording', async () => {
-    const b64 = (o: object) =>
-      (globalThis as any).Buffer.from(JSON.stringify(o)).toString('base64url');
-    const now = Math.floor(Date.now() / 1000);
-    const idToken = [
-      b64({ alg: 'RS256', kid: '0123456789abcdef0123456789abcdef01234567', typ: 'JWT' }),
-      b64({
-        iss: 'https://securetoken.google.com/calorie-corner',
-        aud: 'calorie-corner',
-        sub: 'forged-user',
-        phone_number: persona(1),
-        auth_time: now,
-        iat: now,
-        exp: now + 3600,
-        firebase: { sign_in_provider: 'phone' },
-      }),
-      (globalThis as any).Buffer.from('not-a-real-signature-'.repeat(8)).toString('base64url'),
-    ].join('.');
-    const e = await failure(login({ idToken }));
-    expect(e).toMatchObject({ status: 401, code: 'PHONE_PROOF_INVALID' });
-    expect(errorMessage(e)).toBe('Verification failed. Request a new code.');
-    expect(await tokenStore.get()).toBeNull();
   });
 
   /* ───────────── OTP mode ───────────── */

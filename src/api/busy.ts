@@ -4,8 +4,8 @@
  *
  * api/client.ts counts every request except `silent` ones (background
  * refreshes and the "updates as you type" preview, which must not cover the
- * screen while the user types). Work that isn't a fetch, such as Firebase
- * texting or checking a code, is counted with trackBusy().
+ * screen while the user types). A step made of several calls, such as asking
+ * for a code (providers, then the request), is counted once with trackBusy().
  */
 
 type Listener = (busy: boolean) => void;
