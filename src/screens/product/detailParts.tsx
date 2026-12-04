@@ -94,7 +94,8 @@ export function DetailTitle({
 }: {
   meta: string;
   title: string;
-  diet?: Diet;
+  /** null: the shop hasn't given the diet (no mark). */
+  diet?: Diet | null;
   gap?: number;
 }) {
   return (
@@ -434,7 +435,7 @@ export function AddBarButton({
   return (
     <Tap
       onPress={onPress}
-      accessibilityLabel={`${label}, ${kcal} kcal, ${protein}, ${price}`}
+      accessibilityLabel={[label, `${kcal} kcal`, protein, price].filter(Boolean).join(', ')}
       pressedBackground={colors.violetDeep}
       style={[styles.addBar, stacked ? styles.addBarStacked : styles.addBarLine, style]}
     >
@@ -491,6 +492,7 @@ export function DetailAddBar({
   kcal,
   protein,
   price,
+  soldOut = false,
 }: {
   name: string;
   qty: number;
@@ -499,6 +501,8 @@ export function DetailAddBar({
   kcal: string;
   protein: string;
   price: string;
+  /** Out of stock: no Add, just "Sold out" (what's in the cart stays). */
+  soldOut?: boolean;
 }) {
   return (
     <BottomBar>
@@ -509,14 +513,20 @@ export function DetailAddBar({
             <BarStepper qty={qty} name={name} onChange={onQtyChange} />
           </View>
         ) : null}
-        <AddBarButton
-          kcal={kcal}
-          protein={protein}
-          price={price}
-          stacked={!!qty}
-          onPress={onAdd}
-          style={styles.barButton}
-        />
+        {soldOut ? (
+          <View style={[styles.soldOut, styles.barButton]} accessible accessibilityRole="text">
+            <Text style={styles.soldOutText}>Sold out right now</Text>
+          </View>
+        ) : (
+          <AddBarButton
+            kcal={kcal}
+            protein={protein}
+            price={price}
+            stacked={!!qty}
+            onPress={onAdd}
+            style={styles.barButton}
+          />
+        )}
       </View>
     </BottomBar>
   );
@@ -689,6 +699,15 @@ const styles = StyleSheet.create({
   inCart: { gap: 4 },
   inCartLabel: { ...ff('body', 600), fontSize: 12, lineHeight: 16, color: colors.ink3 },
   barButton: { flex: 1, minWidth: 0 },
+  soldOut: {
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  soldOutText: { ...ff('body', 600), fontSize: 15, lineHeight: 20, color: colors.ink3 },
 
   tag: {
     height: 24,

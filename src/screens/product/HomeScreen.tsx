@@ -1,7 +1,6 @@
 import { Fragment } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { images } from '../../assets/images';
 import {
   BottomNav,
   Divider,
@@ -14,8 +13,9 @@ import {
   type IconName,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { DAY_EATEN, groupDigits } from '../../state/cart';
+import { DAY_EATEN, groupDigits, plural, type Product } from '../../state/cart';
 import { useAuth } from '../../auth/AuthProvider';
+import { goalPicks, useShop } from '../../state/catalog';
 import { useGoal } from '../../state/goal';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
@@ -23,6 +23,7 @@ import { type } from '../../theme/type';
 import {
   HomeHeader,
   MealCard,
+  MenuNotice,
   SearchBarLink,
   ShelfGrid,
   ShopCartBar,
@@ -39,6 +40,9 @@ const DAY_PROTEIN = 41;
 /** 2.1 Home · Meals — design file: Product-Home.dc.html */
 export default function HomeScreen() {
   const nav = useNav();
+  const { meals } = useShop();
+  const picks = goalPicks(meals, 6);
+  const browse = browseRows(meals);
   return (
     <Screen floating={<ShopCartBar />} bottomNav={<BottomNav active="home" />}>
       <HomeHeader />
@@ -54,16 +58,20 @@ export default function HomeScreen() {
           action="See all"
           onAction={() => nav.navigate('Listing')}
         />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.rail}
-          contentContainerStyle={styles.railContent}
-        >
-          {PICKS.map(p => (
-            <MealCard key={p.productId} {...p} />
-          ))}
-        </ScrollView>
+        {picks.length ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.rail}
+            contentContainerStyle={styles.railContent}
+          >
+            {picks.map(p => (
+              <MealCard key={p.id} {...productCard(p.id)} />
+            ))}
+          </ScrollView>
+        ) : (
+          <MenuNotice kind="meal" />
+        )}
       </View>
 
       {/* Calorie shelves */}
@@ -83,22 +91,24 @@ export default function HomeScreen() {
         />
       </View>
 
-      {/* Browse meals */}
-      <View style={styles.section}>
-        <SectionHeader
-          title="Browse meals"
-          action="See all"
-          onAction={() => nav.navigate('Menu')}
-        />
-        <View style={styles.browseCard}>
-          {BROWSE.map((b, i) => (
-            <Fragment key={b.name}>
-              {i > 0 ? <Divider inset={16} /> : null}
-              <BrowseRow {...b} />
-            </Fragment>
-          ))}
+      {/* Browse meals: the biggest menu sections */}
+      {browse.length ? (
+        <View style={styles.section}>
+          <SectionHeader
+            title="Browse meals"
+            action="See all"
+            onAction={() => nav.navigate('Menu')}
+          />
+          <View style={styles.browseCard}>
+            {browse.map((b, i) => (
+              <Fragment key={b.name}>
+                {i > 0 ? <Divider inset={16} /> : null}
+                <BrowseRow {...b} />
+              </Fragment>
+            ))}
+          </View>
         </View>
-      </View>
+      ) : null}
     </Screen>
   );
 }
@@ -248,20 +258,41 @@ function BrowseRow({ icon, name, sub, category }: Browse) {
   );
 }
 
-/* ───────────── Data (as drawn) ───────────── */
+/* ───────────── Browse rows from the menu ───────────── */
 
-const PICKS = [
-  productCard('omelette', images.eggsCarton),
-  productCard('paneer'),
-  productCard('chaat', 'warm'),
-  productCard('berryBowl'),
-];
+/** Meals without a category are listed under this name. */
+const OTHER_MEALS = 'More meals';
 
-const BROWSE: Browse[] = [
-  { icon: 'sun', name: 'Breakfast', sub: '8 dishes · from 180 kcal', category: 'breakfast' },
-  { icon: 'bowl', name: 'Bowls', sub: '12 dishes · from 310 kcal', category: 'bowls' },
-  { icon: 'apple', name: 'Snacks', sub: '9 dishes · under 200 kcal', category: 'snacks' },
-];
+const browseIcon = (name: string): IconName =>
+  /breakfast|morning/i.test(name)
+    ? 'sun'
+    : /snack|fruit|salad|chaat/i.test(name)
+      ? 'apple'
+      : /bowl|rice|thali|curry|meal/i.test(name)
+        ? 'bowl'
+        : 'forkKnife';
+
+/** The three biggest menu sections: "8 dishes · from 180 kcal". */
+function browseRows(meals: Product[]): Browse[] {
+  const groups = new Map<string, Product[]>();
+  for (const m of meals) {
+    const name = m.category ?? OTHER_MEALS;
+    groups.set(name, [...(groups.get(name) ?? []), m]);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 3)
+    .map(([name, list]) => {
+      const kcals = list.map(p => p.kcal).filter((k): k is number => k != null);
+      const from = kcals.length ? ` · from ${groupDigits(Math.min(...kcals))} kcal` : '';
+      return {
+        icon: browseIcon(name),
+        name,
+        sub: `${plural(list.length, 'dish', 'dishes')}${from}`,
+        category: name,
+      };
+    });
+}
 
 const styles = StyleSheet.create({
   bold: ff('body', 700),

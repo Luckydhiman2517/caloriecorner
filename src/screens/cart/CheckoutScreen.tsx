@@ -1,5 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { errorMessage, isApiError } from '../../api/errors';
+import { newClientOrderId, placeOrder } from '../../api/orders';
+import { useAuth } from '../../auth/AuthProvider';
 import {
   BottomBar,
   Button,
@@ -14,7 +17,14 @@ import {
   type IconName,
 } from '../../components';
 import { useNav } from '../../navigation/types';
+import {
+  addressLabel,
+  addressLine,
+  useDefaultAddress,
+} from '../../state/addresses';
 import { groupDigits, inr, plural, useCart } from '../../state/cart';
+import { useCatalog } from '../../state/catalog';
+import { FormError } from '../onboarding/FormError';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
@@ -31,10 +41,16 @@ import {
 type When = 'now' | 'schedule';
 type Pay = 'gpay' | 'phonepe' | 'paytm' | 'card' | 'cod' | 'wallet';
 
+/**
+ * Online payment needs a payment gateway account; until one is connected,
+ * orders are cash on delivery (the server accepts only that).
+ */
+const SOON = 'Coming soon';
+
 const UPI_APPS: { value: Pay; title: string; subtitle?: string }[] = [
-  { value: 'gpay', title: 'Google Pay', subtitle: 'aarav@okaxis' },
-  { value: 'phonepe', title: 'PhonePe' },
-  { value: 'paytm', title: 'Paytm' },
+  { value: 'gpay', title: 'Google Pay', subtitle: SOON },
+  { value: 'phonepe', title: 'PhonePe', subtitle: SOON },
+  { value: 'paytm', title: 'Paytm', subtitle: SOON },
 ];
 
 const OTHER_PAY: {
@@ -44,13 +60,14 @@ const OTHER_PAY: {
   icon: IconName;
   disabled?: boolean;
 }[] = [
+  { value: 'cod', title: 'Cash on delivery', subtitle: 'Pay when it arrives', icon: 'cash' },
   {
     value: 'card',
     title: 'Credit / debit card',
-    subtitle: 'Visa, Mastercard, RuPay',
+    subtitle: SOON,
     icon: 'card',
+    disabled: true,
   },
-  { value: 'cod', title: 'Cash on delivery', icon: 'cash' },
   {
     value: 'wallet',
     title: 'Calorie Corner wallet',
@@ -60,28 +77,67 @@ const OTHER_PAY: {
   },
 ];
 
-/** Names used in the pay button ("Pay ₹673 via Google Pay"). */
-const PAY_NAMES: Record<Pay, string> = {
-  gpay: 'Google Pay',
-  phonepe: 'PhonePe',
-  paytm: 'Paytm',
-  card: 'Credit / debit card',
-  cod: 'Cash on delivery',
-  wallet: 'Calorie Corner wallet',
-};
-
 const INSTRUCTIONS = ['Leave at door', 'Don’t ring bell', 'Call on arrival'];
 
 /** 3.2 Checkout — design file: Cart-Checkout.dc.html */
 export default function CheckoutScreen() {
   const nav = useNav();
   const cart = useCart();
+  const catalog = useCatalog();
+  const { me } = useAuth();
+  const address = useDefaultAddress();
   const orderLines = useOrderLines();
   const [when, setWhen] = useState<When>('now');
-  const [pay, setPay] = useState<Pay>('gpay');
-  const [notes, setNotes] = useState<Record<string, boolean>>({
-    'Leave at door': true,
-  });
+  const [pay, setPay] = useState<Pay>('cod');
+  // Nothing ticked by default: with cash on delivery the rider has to meet
+  // the customer, so "Leave at door" can't be the default.
+  const [notes, setNotes] = useState<Record<string, boolean>>({});
+  const [placing, setPlacing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // One id per checkout: if the answer is lost and the order is sent again,
+  // the server returns the first order instead of placing a second.
+  const clientOrderId = useRef(newClientOrderId()).current;
+  const who = [me?.account.displayName, me?.account.phoneMasked]
+    .filter(Boolean)
+    .join(' · ');
+
+  const place = async () => {
+    if (!address) {
+      setError('Add a delivery address first.');
+      return;
+    }
+    setError(null);
+    setPlacing(true);
+    try {
+      const { order } = await placeOrder({
+        items: cart.lines.map(l => ({ productId: l.product.id, quantity: l.qty })),
+        addressId: address.id,
+        paymentMethod: 'cod',
+        couponCode: cart.coupon?.code ?? null,
+        instructions: INSTRUCTIONS.filter(label => notes[label]),
+        expectedTotal: cart.toPay,
+        clientOrderId,
+      });
+      cart.clear();
+      nav.reset({
+        index: 1,
+        routes: [
+          { name: 'Home' },
+          { name: 'Tracking', params: { orderId: order.id, order } },
+        ],
+      });
+    } catch (e) {
+      setPlacing(false);
+      if (isApiError(e, 'ORDERS_NOT_AVAILABLE', 'ROUTE_NOT_FOUND')) {
+        setError('Ordering in the app opens soon.');
+        return;
+      }
+      if (isApiError(e, 'PRICE_CHANGED', 'ITEMS_UNAVAILABLE')) {
+        catalog.reload(); // fresh prices and stock for the cart
+      }
+      setError(errorMessage(e));
+    }
+  };
 
   return (
     <Screen
@@ -96,16 +152,20 @@ export default function CheckoutScreen() {
       bottomGap={20}
       footer={
         <BottomBar>
+          {error ? <FormError message={error} style={styles.error} /> : null}
           <View style={styles.secure}>
-            <Icon name="lock" size={16} color={colors.ink3} />
+            <Icon name="cash" size={16} color={colors.ink3} />
             <Text style={ui.meta12}>
-              Secured payment · Free cancellation for 60 sec
+              Pay on delivery · Free cancellation for 60 sec
             </Text>
           </View>
           <Button
-            label={`Pay ${inr(cart.toPay)} via ${PAY_NAMES[pay]}`}
+            label={`Place order · ${inr(cart.toPay)}`}
             textStyle={ui.tabular}
-            onPress={() => nav.navigate('Tracking')}
+            loading={placing}
+            loadingLabel="Placing your order…"
+            disabled={!cart.items || address === null}
+            onPress={place}
           />
         </BottomBar>
       }
@@ -115,28 +175,44 @@ export default function CheckoutScreen() {
         <Text style={[type.h3, styles.mb12]} accessibilityRole="header">
           Deliver to
         </Text>
-        <View style={[ui.card, ui.cardPad, styles.addr]}>
-          <IconTile
-            icon="home"
-            iconSize={20}
-            background={colors.violetMist}
-            color={colors.violetDeep}
-          />
-          <View style={ui.flex}>
-            <Text style={styles.addrTitle}>Home</Text>
-            <Text style={[styles.addrLine, styles.mt2]}>
-              Flat 402, 27th Main, HSR Layout Sector 2, Bengaluru
-            </Text>
-            <Text style={[ui.meta13, ui.tabular, styles.mt2]}>
-              Aarav K. · +91 98XXX XX210
+        {address ? (
+          <View style={[ui.card, ui.cardPad, styles.addr]}>
+            <IconTile
+              icon="home"
+              iconSize={20}
+              background={colors.violetMist}
+              color={colors.violetDeep}
+            />
+            <View style={ui.flex}>
+              <Text style={styles.addrTitle}>{addressLabel(address)}</Text>
+              <Text style={[styles.addrLine, styles.mt2]}>
+                {[address.flat, addressLine(address)].filter(Boolean).join(', ')}
+              </Text>
+              {who ? (
+                <Text style={[ui.meta13, ui.tabular, styles.mt2]}>{who}</Text>
+              ) : null}
+            </View>
+            <Link
+              label="Change"
+              accessibilityLabel="Change delivery address"
+              onPress={() => nav.navigate('Location', { returnTo: 'Checkout' })}
+            />
+          </View>
+        ) : (
+          <View style={[ui.card, ui.cardPad, styles.addr]}>
+            <IconTile
+              icon="home"
+              iconSize={20}
+              background={colors.violetMist}
+              color={colors.violetDeep}
+            />
+            <Text style={[styles.addrLine, ui.flex]}>
+              {address === undefined
+                ? 'Finding your address…'
+                : 'Where should we deliver?'}
             </Text>
           </View>
-          <Link
-            label="Change"
-            accessibilityLabel="Change delivery address"
-            onPress={() => nav.navigate('Location', { returnTo: 'Checkout' })}
-          />
-        </View>
+        )}
         <Link
           label="Add new address"
           left={<Icon name="plus" size={20} color={colors.violetDeep} />}
@@ -161,10 +237,11 @@ export default function CheckoutScreen() {
           />
           <ChoiceRow
             title="Schedule"
-            subtitle="Pick a slot"
+            subtitle={SOON}
             selected={when === 'schedule'}
             onPress={() => setWhen('schedule')}
             leading={<IconTile icon="calendar" />}
+            disabled
           />
         </View>
       </View>
@@ -180,7 +257,7 @@ export default function CheckoutScreen() {
               <IconTile icon="phone" />
               <View style={[ui.flex, styles.upiTitleRow]}>
                 <Text style={styles.choiceTitle}>UPI</Text>
-                <Pill label="Instant" bg={colors.leafMist} fg={colors.leaf} />
+                <Pill label={SOON} bg={colors.lilac} fg={colors.ink2} />
               </View>
             </View>
             <View style={styles.upiList}>
@@ -195,14 +272,9 @@ export default function CheckoutScreen() {
                   minHeight={60}
                   radius={14}
                   padV={10}
+                  disabled
                 />
               ))}
-              <Tap style={styles.addUpi}>
-                <View style={styles.addUpiIcon}>
-                  <Icon name="plus" size={20} color={colors.violetDeep} />
-                </View>
-                <Text style={type.link}>Add another UPI ID</Text>
-              </Tap>
             </View>
           </View>
 
@@ -462,15 +534,6 @@ const styles = StyleSheet.create({
   },
   upiTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   upiList: { gap: 8, marginTop: 12 },
-  addUpi: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-  },
-  addUpiIcon: { width: 36, alignItems: 'center' },
 
   sumHead: {
     flexDirection: 'row',
@@ -531,6 +594,7 @@ const styles = StyleSheet.create({
   },
   chipTextOn: { color: '#FFFFFF' },
 
+  error: { marginTop: 0, marginBottom: 10 },
   secure: {
     flexDirection: 'row',
     alignItems: 'center',

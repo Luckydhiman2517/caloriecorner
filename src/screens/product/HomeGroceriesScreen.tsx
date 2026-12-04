@@ -11,12 +11,13 @@ import {
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { PRODUCTS, type ProductId } from '../../state/cart';
+import { useShop } from '../../state/catalog';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em } from '../../theme/type';
 import {
   HomeHeader,
+  MenuNotice,
   ProductPhoto,
   ProductRow,
   SearchBarLink,
@@ -34,20 +35,16 @@ import {
   type SortKey,
 } from './parts';
 
-/** Pack sizes of one product (Item screen) — the shelf shows it once. */
-const PACK_SIZES: ProductId[] = ['muesli750', 'muesli1kg'];
-
-const GROCERIES = PRODUCTS.filter(
-  p => p.kind === 'grocery' && !PACK_SIZES.includes(p.id),
-);
 
 /** 2.2 Home · Groceries — design file: Product-HomeGroceries.dc.html */
 export default function HomeGroceriesScreen() {
   const nav = useNav();
-  const [shelf, setShelf] = useState<Shelf>('0-100');
+  // Groceries for the user's diet; pack sizes of one product show once.
+  const { groceries } = useShop();
+  const [shelf, setShelf] = useState<Shelf | null>(null);
   const [sort, setSort] = useState<SortKey>('kcal');
   const items = sortProducts(
-    GROCERIES.filter(p => inShelf(p.kcal, shelf)),
+    groceries.filter(p => shelf === null || inShelf(p.kcal, shelf)),
     sort,
   );
 
@@ -88,21 +85,24 @@ export default function HomeGroceriesScreen() {
           selected={shelf}
           onPress={key => {
             if (key !== 'protein') {
-              setShelf(key);
+              // Tapping the shelf that's on shows every calorie count again.
+              setShelf(on => (on === key ? null : key));
             }
           }}
           style={styles.shelves}
         />
         <SortRow value={sort} onChange={setSort} style={styles.sort} />
-        {items.length ? (
+        {!groceries.length ? (
+          <MenuNotice kind="grocery" />
+        ) : items.length ? (
           <View style={styles.list}>
             {items.map(p => (
               <ProductRow key={p.id} {...productCard(p.id)} />
             ))}
           </View>
-        ) : (
+        ) : shelf ? (
           <ShelfEmpty shelf={shelf} onShelf={setShelf} />
-        )}
+        ) : null}
       </View>
     </Screen>
   );

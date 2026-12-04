@@ -160,6 +160,11 @@ export function errorMessage(e: unknown): string {
       return "Phone sign-in isn't available in this version of the app yet.";
     case 'VALIDATION_ERROR':
       return issues(e)[0]?.message ?? 'Check the highlighted fields.';
+    // Orders: the server's own words ("Ordering in the app opens soon.", ...)
+    case 'ORDERS_NOT_AVAILABLE':
+    case 'ORDER_NOT_PLACED':
+    case 'CATALOG_UNAVAILABLE':
+      return e.message || 'Ordering isn’t available right now. Try again soon.';
     default:
       if (SESSION_ENDED_CODES.includes(e.code)) {
         return SIGNED_OUT;

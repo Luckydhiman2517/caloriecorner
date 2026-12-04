@@ -6,307 +6,26 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { ImageSourcePropType } from 'react-native';
-import { images } from '../assets/images';
-import type { Diet } from '../theme/colors';
+import { useCatalog } from './catalog';
 import { macrosFor, useGoal } from './goal';
+import { productById, type Product } from './products';
+
+export {
+  SAMPLE_PRODUCTS,
+  SAMPLE_PRODUCTS as PRODUCTS,
+  productById,
+  suitsDiet,
+  type Diet,
+  type Product,
+  type ProductId,
+} from './products';
 
 /**
  * Cart state shared by Cart, Checkout, Tracking and the shop cart bars.
- * Product data, fees and coupons are static sample data from the design;
- * every total on screen is derived here so they always agree.
+ * Products come from the catalog (./products, ./catalog); fees and coupons
+ * are still the design's sample values. Every total on screen is derived
+ * here so they always agree.
  */
-
-/** Diet mark of a product (07.2): egg dishes get the Egg mark. */
-export type { Diet };
-
-type PortionValues = { kcal: number; price: number; protein: number };
-
-export type ProductId =
-  | 'paneer'
-  | 'omelette'
-  | 'chaat'
-  | 'berryBowl'
-  | 'hummusBowl'
-  | 'upma'
-  | 'pancakes'
-  | 'khichdi'
-  | 'eggWrap'
-  | 'rajmaBowl'
-  | 'yogurt'
-  | 'eggs'
-  | 'sprouts'
-  | 'muesli'
-  | 'muesli750'
-  | 'muesli1kg'
-  | 'blueberries';
-
-export type Product = {
-  id: ProductId;
-  kind: 'meal' | 'grocery';
-  name: string;
-  diet: Diet;
-  image?: ImageSourcePropType;
-  photoLabel: string;
-  /** Kitchen (meals) or brand line shown under the name. */
-  meta: string;
-  kitchen?: string;
-  /** Meals: kcal per item. Groceries: kcal per 100 g (not counted today). */
-  kcal: number;
-  unit?: string;
-  price: number;
-  /** g protein. Meals: per item. Groceries: per the `unit` basis (per 100 g, per egg). */
-  protein?: number;
-  /** The card's one USP chip (07.5): two to three words, never protein. */
-  usp?: string;
-  /** Shows the "Edit" portion link (→ Meal). */
-  editable?: boolean;
-  /** Lighter portion offered by "Swap & save" (Meal screen: Light). */
-  light?: PortionValues;
-  /** Name used in the Swap & save card, e.g. "paneer bowl". */
-  shortName?: string;
-};
-
-export const PRODUCTS: Product[] = [
-  {
-    id: 'paneer',
-    kind: 'meal',
-    name: 'Paneer tikka millet bowl',
-    diet: 'veg',
-    photoLabel: 'Paneer tikka millet bowl, photo coming soon',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 420,
-    price: 249,
-    protein: 28,
-    editable: true,
-    light: { kcal: 330, price: 229, protein: 24 },
-    shortName: 'paneer bowl',
-    usp: 'Gluten-free',
-  },
-  {
-    id: 'omelette',
-    kind: 'meal',
-    name: 'Egg white veggie omelette',
-    diet: 'egg',
-    image: images.eggsThumb,
-    photoLabel: 'Egg white veggie omelette',
-    meta: 'Protein Pot · Contains egg',
-    kitchen: 'Protein Pot',
-    kcal: 260,
-    price: 179,
-    protein: 24,
-    usp: 'Low fat',
-  },
-  {
-    id: 'chaat',
-    kind: 'meal',
-    name: 'Moong sprout chaat',
-    diet: 'veg',
-    image: images.moongSproutsThumb,
-    photoLabel: 'Moong sprout chaat',
-    meta: 'Millet Mama',
-    kitchen: 'Millet Mama',
-    kcal: 180,
-    price: 149,
-    protein: 11,
-    usp: 'Lightest',
-  },
-  {
-    id: 'berryBowl',
-    kind: 'meal',
-    name: 'Berry muesli yogurt bowl',
-    diet: 'veg',
-    image: images.berryMuesliBowl,
-    photoLabel: 'Berry muesli yogurt bowl',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 340,
-    price: 199,
-    protein: 14,
-    usp: 'No added sugar',
-  },
-  {
-    id: 'hummusBowl',
-    kind: 'meal',
-    name: 'Roasted veg hummus bowl',
-    diet: 'veg',
-    photoLabel: 'Roasted veg hummus bowl, photo coming soon',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 390,
-    price: 229,
-    protein: 13,
-    usp: 'High fibre',
-  },
-  {
-    id: 'upma',
-    kind: 'meal',
-    name: 'Masala oats upma',
-    diet: 'veg',
-    photoLabel: 'Masala oats upma, photo coming soon',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 280,
-    price: 149,
-    protein: 8,
-    usp: 'Whole grains',
-  },
-  {
-    id: 'pancakes',
-    kind: 'meal',
-    name: 'Ragi banana pancakes',
-    diet: 'veg',
-    photoLabel: 'Ragi banana pancakes, photo coming soon',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 330,
-    price: 189,
-    protein: 9,
-    usp: 'No refined sugar',
-  },
-  {
-    id: 'khichdi',
-    kind: 'meal',
-    name: 'Light dal khichdi',
-    diet: 'veg',
-    photoLabel: 'Light dal khichdi, photo coming soon',
-    meta: 'Millet Mama',
-    kitchen: 'Millet Mama',
-    kcal: 310,
-    price: 169,
-    protein: 12,
-    usp: 'High fibre',
-  },
-  {
-    id: 'eggWrap',
-    kind: 'meal',
-    name: 'Masala egg bhurji wrap',
-    diet: 'egg',
-    image: images.eggsThumb,
-    photoLabel: 'Masala egg bhurji wrap',
-    meta: 'Protein Pot',
-    kitchen: 'Protein Pot',
-    kcal: 380,
-    price: 209,
-    protein: 26,
-    usp: 'Whole wheat',
-  },
-  {
-    id: 'rajmaBowl',
-    kind: 'meal',
-    name: 'Rajma quinoa bowl',
-    diet: 'veg',
-    photoLabel: 'Rajma quinoa bowl, photo coming soon',
-    meta: 'Green Fork Kitchen',
-    kitchen: 'Green Fork Kitchen',
-    kcal: 450,
-    price: 229,
-    protein: 19,
-    usp: 'High fibre',
-  },
-  {
-    id: 'yogurt',
-    kind: 'grocery',
-    name: 'Unsweetened Greek yogurt',
-    diet: 'veg',
-    image: images.greekYogurtThumb,
-    photoLabel: 'Unsweetened Greek yogurt',
-    meta: '400 g · 380 kcal pack',
-    kcal: 95,
-    unit: 'kcal/100 g',
-    price: 180,
-    protein: 9,
-    usp: 'Probiotic',
-  },
-  {
-    id: 'eggs',
-    kind: 'grocery',
-    name: 'Pasture-raised eggs',
-    diet: 'egg',
-    image: images.eggsCarton,
-    photoLabel: 'Pasture-raised eggs',
-    meta: '6 pcs · 420 kcal pack',
-    kcal: 70,
-    unit: 'kcal/egg',
-    price: 120,
-    protein: 6,
-    usp: 'Farm fresh',
-  },
-  {
-    id: 'sprouts',
-    kind: 'grocery',
-    name: 'Fresh moong sprouts',
-    diet: 'veg',
-    image: images.moongSproutsThumb,
-    photoLabel: 'Fresh moong sprouts',
-    meta: '200 g · 120 kcal pack',
-    kcal: 60,
-    unit: 'kcal/100 g',
-    price: 45,
-    protein: 5,
-    usp: 'High fibre',
-  },
-  {
-    id: 'muesli',
-    kind: 'grocery',
-    name: 'No-added-sugar muesli',
-    diet: 'veg',
-    image: images.muesliBowlHero,
-    photoLabel: 'No-added-sugar muesli',
-    meta: '400 g · 1,520 kcal pack',
-    kcal: 152,
-    unit: 'kcal/serving',
-    price: 349,
-    protein: 4,
-    usp: 'High fibre',
-  },
-  {
-    id: 'muesli750',
-    kind: 'grocery',
-    name: 'No-added-sugar muesli',
-    diet: 'veg',
-    image: images.muesliBowlHero,
-    photoLabel: 'No-added-sugar muesli',
-    meta: '750 g · 2,850 kcal pack',
-    kcal: 152,
-    unit: 'kcal/serving',
-    price: 599,
-    protein: 4,
-    usp: 'High fibre',
-  },
-  {
-    id: 'muesli1kg',
-    kind: 'grocery',
-    name: 'No-added-sugar muesli',
-    diet: 'veg',
-    image: images.muesliBowlHero,
-    photoLabel: 'No-added-sugar muesli',
-    meta: '1 kg · 3,800 kcal pack',
-    kcal: 152,
-    unit: 'kcal/serving',
-    price: 749,
-    protein: 4,
-    usp: 'High fibre',
-  },
-  {
-    id: 'blueberries',
-    kind: 'grocery',
-    name: 'Blueberries',
-    diet: 'veg',
-    image: images.blueberriesThumb,
-    photoLabel: 'Blueberries',
-    meta: '125 g · 71 kcal pack',
-    kcal: 57,
-    unit: 'kcal/100 g',
-    price: 299,
-    protein: 0.7,
-    usp: 'Lightest',
-  },
-];
-
-/** Shown in "Add more" until they are in the cart. */
-export const ADD_ON_IDS: ProductId[] = ['chaat', 'blueberries'];
 
 // Today, from the user's goal (Lose weight · 1,600 kcal, 120 g protein).
 // The live target comes from the goal store; these are the design's defaults.
@@ -318,6 +37,12 @@ export const DELIVERY_FEE = 25;
 export const PLATFORM_FEE = 9;
 /** "GST & charges": 5% of the item total after any coupon, rounded up. */
 const GST_RATE = 0.05;
+// The server prices orders with these same rules (calories_corner_backend
+// src/modules/orders/order.pricing.js) and refuses a checkout whose total
+// differs (PRICE_CHANGED). Change both together.
+
+/** Rupees to the paisa, without floating-point dust (as the server does). */
+const money = (n: number) => Math.round(n * 100) / 100;
 
 export type Coupon = {
   code: string;
@@ -379,7 +104,9 @@ export type CartLine = {
   qty: number;
   /** True when "Swap & save" switched it to the Light portion. */
   isLight: boolean;
+  /** 0 when the shop hasn't given the calories (see kcalKnown). */
   kcal: number;
+  kcalKnown: boolean;
   price: number;
   protein: number;
 };
@@ -394,6 +121,8 @@ export type Totals = {
   kitchens: number;
   /** kcal counted toward today (meals only). */
   mealKcal: number;
+  /** Meals in the cart whose calories the shop hasn't given (not in mealKcal). */
+  unknownKcalMeals: number;
   protein: number;
   itemTotal: number;
   coupon: Coupon | null;
@@ -436,20 +165,24 @@ export function computeTotals(
   couponCode: string | null,
   dayTarget: number = DAY_TARGET,
 ): Totals {
-  const lines: CartLine[] = PRODUCTS.filter(p => (qty[p.id] ?? 0) > 0).map(
-    product => {
+  // In the order they were added. A product no longer on the menu drops out.
+  const lines: CartLine[] = Object.keys(qty)
+    .filter(id => (qty[id] ?? 0) > 0)
+    .map(id => productById(id))
+    .filter((p): p is Product => !!p)
+    .map(product => {
       const isLight = !!(light[product.id] && product.light);
       const v = isLight && product.light ? product.light : product;
       return {
         product,
         qty: qty[product.id],
         isLight,
-        kcal: v.kcal,
+        kcal: v.kcal ?? 0,
+        kcalKnown: v.kcal != null,
         price: v.price,
         protein: v.protein ?? 0,
       };
-    },
-  );
+    });
   const meals = lines.filter(l => l.product.kind === 'meal');
   const groceries = lines.filter(l => l.product.kind === 'grocery');
   const sum = (ls: CartLine[], f: (l: CartLine) => number) =>
@@ -459,8 +192,9 @@ export function computeTotals(
   const groceryUnits = sum(groceries, l => l.qty);
   const items = mealUnits + groceryUnits;
   const mealKcal = sum(meals, l => l.qty * l.kcal);
+  const unknownKcalMeals = sum(meals, l => (l.kcalKnown ? 0 : l.qty));
   const protein = sum(meals, l => l.qty * l.protein);
-  const itemTotal = sum(lines, l => l.qty * l.price);
+  const itemTotal = money(sum(lines, l => l.qty * l.price));
   const proteinTarget = macrosFor(dayTarget).protein;
 
   const coupon = COUPONS.find(c => c.code === couponCode) ?? null;
@@ -468,9 +202,9 @@ export function computeTotals(
   const couponOn = !!coupon && couponShortfall === 0 && items > 0;
   const discount = couponOn && coupon ? couponDiscount(coupon, itemTotal) : 0;
   const delivery = couponOn && coupon?.freeDelivery ? 0 : DELIVERY_FEE;
-  const gst = Math.ceil((itemTotal - discount) * GST_RATE);
+  const gst = Math.ceil(money((itemTotal - discount) * GST_RATE));
   const toPay = items
-    ? itemTotal - discount + delivery + PLATFORM_FEE + gst
+    ? money(itemTotal - discount + delivery + PLATFORM_FEE + gst)
     : 0;
 
   return {
@@ -482,6 +216,7 @@ export function computeTotals(
     items,
     kitchens: new Set(meals.map(l => l.product.kitchen)).size,
     mealKcal,
+    unknownKcalMeals,
     protein,
     itemTotal,
     coupon,
@@ -498,6 +233,22 @@ export function computeTotals(
     dayTotal: DAY_EATEN + mealKcal,
     dayTotalPct: Math.round(((DAY_EATEN + mealKcal) / dayTarget) * 100),
     proteinPct: Math.round((protein / proteinTarget) * 100),
+  };
+}
+
+/** What the day ring needs: today's target and how far this order takes it. */
+export type DayNumbers = Pick<
+  Totals,
+  'mealKcal' | 'dayTarget' | 'dayTotal' | 'dayTotalPct'
+>;
+
+/** Day ring numbers for an order's meal calories (e.g. a placed order). */
+export function dayNumbers(mealKcal: number, dayTarget: number): DayNumbers {
+  return {
+    mealKcal,
+    dayTarget,
+    dayTotal: DAY_EATEN + mealKcal,
+    dayTotalPct: Math.round(((DAY_EATEN + mealKcal) / dayTarget) * 100),
   };
 }
 
@@ -527,27 +278,27 @@ type CartContextValue = Totals & {
   /** Returns an error message, or null when the code was applied. */
   applyCoupon: (code: string) => string | null;
   removeCoupon: () => void;
+  /** Empty the cart (after the order is placed). */
+  clear: () => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export const productById = (id: string) => PRODUCTS.find(p => p.id === id);
-
-const INITIAL_QTY: Record<string, number> = {
-  paneer: 1,
-  omelette: 1,
-  yogurt: 1,
-};
+/** The cart starts empty. */
+const INITIAL_QTY: Record<string, number> = {};
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [qty, setQtyState] = useState(INITIAL_QTY);
   const [light, setLightState] = useState<Record<string, boolean>>({});
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const { target } = useGoal();
+  // Recount when the menu loads or refreshes (prices, names, stock).
+  const { version } = useCatalog();
 
   const totals = useMemo(
     () => computeTotals(qty, light, couponCode, target),
-    [qty, light, couponCode, target],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qty, light, couponCode, target, version],
   );
 
   const setQty = useCallback((id: string, q: number) => {
@@ -577,6 +328,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [totals.itemTotal],
   );
   const removeCoupon = useCallback(() => setCouponCode(null), []);
+  const clear = useCallback(() => {
+    setQtyState({});
+    setLightState({});
+    setCouponCode(null);
+  }, []);
 
   const value = useMemo<CartContextValue>(
     () => ({
@@ -587,8 +343,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setLight,
       applyCoupon,
       removeCoupon,
+      clear,
     }),
-    [totals, qty, setQty, add, setLight, applyCoupon, removeCoupon],
+    [totals, qty, setQty, add, setLight, applyCoupon, removeCoupon, clear],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

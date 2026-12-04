@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -10,13 +10,15 @@ import {
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
-import { plural, productById, type Product, type ProductId } from '../../state/cart';
+import { plural, type Product } from '../../state/cart';
+import { useShop } from '../../state/catalog';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
 import {
   DietChip,
   DishRow,
+  MenuNotice,
   PillChip,
   ShopCartBar,
   SortControl,
@@ -29,21 +31,35 @@ import {
 
 type Category = { key: MenuCategory; label: string; dishes: Product[] };
 
-const dishes = (ids: ProductId[]) =>
-  ids.map(id => productById(id)).filter((p): p is Product => !!p);
+/** Meals without a category in the shop. */
+const OTHER = 'More meals';
 
-const CATEGORIES: Category[] = [
-  { key: 'breakfast', label: 'Breakfast', dishes: dishes(['upma', 'pancakes']) },
-  { key: 'bowls', label: 'Bowls', dishes: dishes(['berryBowl', 'hummusBowl', 'paneer']) },
-  { key: 'wraps', label: 'Wraps', dishes: dishes(['eggWrap']) },
-  { key: 'snacks', label: 'Snacks', dishes: dishes(['chaat']) },
-];
+/** Menu sections: the shop's categories A–Z, uncategorised meals last. */
+function categoriesOf(meals: Product[]): Category[] {
+  const groups = new Map<string, Product[]>();
+  for (const m of meals) {
+    const key = m.category ?? OTHER;
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === OTHER ? 1 : b === OTHER ? -1 : a.localeCompare(b)))
+    .map(([key, list]) => ({ key, label: key, dishes: list }));
+}
+
+/** The menu's promise badge, drawn only while every dish is under it. */
+const PROMISE_KCAL = 550;
 
 /** 2.4 Meals menu — design file: Product-Menu.dc.html */
 export default function MenuScreen() {
   const nav = useNav();
-  const [active, setActive] = useState<MenuCategory>('bowls');
+  const { meals } = useShop();
+  const categories = useMemo(() => categoriesOf(meals), [meals]);
+  const [picked, setActive] = useState<MenuCategory | null>(null);
   const [sort, setSort] = useState<SortKey>('kcal');
+  const active =
+    picked && categories.some(c => c.key === picked) ? picked : categories[0]?.key;
+  const underPromise =
+    meals.length > 0 && meals.every(m => m.kcal != null && m.kcal < PROMISE_KCAL);
 
   // Home's "Browse meals" rows open the menu on their category.
   useFocusEffect(
@@ -57,8 +73,8 @@ export default function MenuScreen() {
 
   // The picked category comes first, then the rest in chip order.
   const sections = [
-    ...CATEGORIES.filter(c => c.key === active),
-    ...CATEGORIES.filter(c => c.key !== active),
+    ...categories.filter(c => c.key === active),
+    ...categories.filter(c => c.key !== active),
   ].filter(c => c.dishes.length);
 
   return (
@@ -83,7 +99,13 @@ export default function MenuScreen() {
         <Text style={styles.title} accessibilityRole="header">
           Meals
         </Text>
-        <Badge label="Every dish under 550 kcal" tone="usp" style={styles.promise} />
+        {underPromise ? (
+          <Badge
+            label={`Every dish under ${PROMISE_KCAL} kcal`}
+            tone="usp"
+            style={styles.promise}
+          />
+        ) : null}
       </View>
 
       {/* Categories */}
@@ -94,7 +116,7 @@ export default function MenuScreen() {
         style={styles.categories}
         contentContainerStyle={styles.categoryRow}
       >
-        {CATEGORIES.map(c => {
+        {categories.map(c => {
           const on = c.key === active;
           return (
             <PillChip
@@ -115,6 +137,7 @@ export default function MenuScreen() {
         <SortControl value={sort} onChange={setSort} />
       </View>
 
+      <MenuNotice kind="meal" />
       {sections.map((c, i) => (
         <MenuSection
           key={c.key}

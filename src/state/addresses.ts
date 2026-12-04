@@ -24,12 +24,14 @@ export const addressDetail = (a: Address) =>
  * The signed-in user's default delivery address (GET /users/me/addresses,
  * default first). Re-fetched, quietly, each time the screen comes into view
  * (so a new default chosen on Location shows on return) and when the number
- * of saved addresses changes. null before sign-in, while loading, or when
- * there is none.
+ * of saved addresses changes. undefined while it first loads; null before
+ * sign-in or when there is none.
  */
-export function useDefaultAddress(): Address | null {
+export function useDefaultAddress(): Address | null | undefined {
   const { status, me } = useAuth();
-  const [address, setAddress] = useState<Address | null>(null);
+  const [address, setAddress] = useState<Address | null | undefined>(
+    undefined,
+  );
   const key =
     status === 'signedIn' && me
       ? `${me.user.id}:${me.onboarding.savedAddresses}`

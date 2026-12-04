@@ -4,6 +4,7 @@ import {
   type RouteProp,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { Order } from '../api/orders';
 import type { Address } from '../api/types';
 import type { PhoneChallenge } from '../auth/phoneVerifier';
 import type { Place } from '../screens/onboarding/places';
@@ -41,13 +42,19 @@ export type RootStackParamList = {
   HomeGroceries: undefined; // Product-HomeGroceries
   Listing: undefined; // Product-Listing
   Menu: undefined; // Product-Menu
-  Meal: undefined; // Product-Meal
-  Item: undefined; // Product-Item
+  /** productId: the meal to show (default: the first on the menu). */
+  Meal: { productId?: string } | undefined; // Product-Meal
+  /** productId: the grocery to show (default: the first on the menu). */
+  Item: { productId?: string } | undefined; // Product-Item
   ProductStates: undefined; // Product-States
   // 3 · Cart
   Cart: undefined; // Cart-Cart
   Checkout: undefined; // Cart-Checkout
-  Tracking: undefined; // Cart-Tracking
+  /**
+   * orderId: a placed order (order: what POST /orders returned, shown until
+   * it reloads). Without it: the design's sample tracking board.
+   */
+  Tracking: { orderId: string; order?: Order } | undefined; // Cart-Tracking
   CartStates: undefined; // Cart-States
   // 4 · Account
   Account: undefined; // Account-Profile
@@ -84,8 +91,10 @@ export const useNav = () => useNavigation<Nav>();
  * navigate's per-route signatures, so this calls it through one signature.
  * Every route's params are optional, so a name alone is always valid.
  */
-export function navigateTo(nav: Nav, route: RouteName) {
-  (nav.navigate as (this: Nav, screen: RouteName) => void).call(nav, route);
+export function navigateTo(nav: Nav, route: RouteName, params?: object) {
+  (
+    nav.navigate as (this: Nav, screen: RouteName, params?: object) => void
+  ).call(nav, route, params);
 }
 
 /**

@@ -1,27 +1,29 @@
 import { useState } from 'react';
-import {
-  Image,
-  StyleSheet,
-  View,
-  type ImageSourcePropType,
-  type TextStyle,
-} from 'react-native';
+import { Image, StyleSheet, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { images } from '../../assets/images';
 import {
   AddButton,
   Badge,
+  Button,
   DietMark,
   Icon,
   Kcal,
+  PhotoPlaceholder,
   Screen,
   Span,
   Stepper,
   Tap,
   Text,
 } from '../../components';
-import { useNav } from '../../navigation/types';
-import { useCart, type ProductId } from '../../state/cart';
+import { useNav, useParams } from '../../navigation/types';
+import {
+  groupDigits,
+  inr,
+  productById,
+  useCart,
+  type Product,
+} from '../../state/cart';
+import { goalPicks, useShop } from '../../state/catalog';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
@@ -34,7 +36,13 @@ import {
   KcalTight,
   SectionTitle,
 } from './detailParts';
+import { MenuNotice, ProductPhoto } from './parts';
 
+/**
+ * The design's sample grocery: its pack sizes, nutrition table and copy are
+ * the design's own, so only it (and its pack sizes) shows them.
+ */
+const DESIGN_ITEM = 'muesli';
 const NAME = 'No-added-sugar muesli';
 
 /** Each pack size is its own product in the cart (`id`). */
@@ -94,45 +102,247 @@ const NUTRITION: {
   { name: 'Fibre', per100: '10 g', perServing: '4 g', nameStyle: ff('body', 500) },
 ];
 
-type Pairing = {
-  id: ProductId;
-  name: string;
-  kcal: string;
-  protein: string;
-  price: string;
-  usp: string;
-  image: ImageSourcePropType;
-};
+/** "kcal/100 g" → "/100 g" (what a grocery's numbers are for). */
+const basisSuffix = (unit?: string) => (unit?.startsWith('kcal/') ? unit.slice(4) : '');
 
-const PAIRINGS: Pairing[] = [
-  {
-    id: 'yogurt',
-    name: 'Unsweetened Greek yogurt',
-    kcal: '95',
-    protein: '9 g protein',
-    price: '₹180',
-    usp: 'Probiotic',
-    image: images.greekYogurtThumb,
-  },
-  {
-    id: 'blueberries',
-    name: 'Blueberries',
-    kcal: '57',
-    protein: '0.7 g protein',
-    price: '₹299',
-    usp: 'Lightest',
-    image: images.blueberriesThumb,
-  },
-];
+/** "per 100 g" → "Per 100 g". */
+const basisTitle = (p: Product) => {
+  const b = p.nutritionBasis ?? (p.unit?.startsWith('kcal/') ? `per ${p.unit.slice(5)}` : null);
+  return b ? b.charAt(0).toUpperCase() + b.slice(1) : 'Per serving';
+};
 
 /** 2.6 Grocery item — design file: Product-Item.dc.html */
 export default function ItemScreen() {
   const nav = useNav();
+  const params = useParams<'Item'>();
+  const { groceries } = useShop();
+  // The grocery that was tapped; opened from elsewhere, the first on the menu.
+  const product = params?.productId ? productById(params.productId) : groceries[0];
+  if (!product) {
+    return (
+      <Screen>
+        <View style={styles.hero}>
+          <PhotoPlaceholder iconSize={24} style={styles.heroPlaceholder} />
+          <HeroButton
+            icon="chevronLeft"
+            accessibilityLabel="Back"
+            accessibilityRole="link"
+            onPress={() => nav.navigate('Listing')}
+          />
+        </View>
+        <DetailSheet paddingBottom={24}>
+          {params?.productId ? (
+            <View style={styles.gone}>
+              <Text style={type.h2} accessibilityRole="header">
+                This item is no longer on the menu
+              </Text>
+              <Button
+                variant="secondary"
+                label="Browse groceries"
+                onPress={() => nav.navigate('HomeGroceries')}
+                style={styles.goneButton}
+              />
+            </View>
+          ) : (
+            <MenuNotice kind="grocery" />
+          )}
+        </DetailSheet>
+      </Screen>
+    );
+  }
+  const design = (product.packOf ?? product.id) === DESIGN_ITEM;
+  return design ? (
+    <DesignItem key={product.id} startId={product.id} />
+  ) : (
+    <ItemDetail key={product.id} product={product} />
+  );
+}
+
+/* ───────────── A shop grocery ───────────── */
+
+function ItemDetail({ product }: { product: Product }) {
+  const nav = useNav();
   const insets = useSafeAreaInsets();
-  const [pack, setPack] = useState<Pack>('400g');
+  const cart = useCart();
+  const qty = cart.qtyOf(product.id);
+  const kcalKnown = product.kcal != null;
+  const per = basisSuffix(product.unit);
+  const meta = [product.brand, product.serving].filter(Boolean).join(' · ');
+  const nutrition = [
+    { name: 'Energy', value: product.kcal, unit: ' kcal', style: ff('body', 600) },
+    { name: 'Protein', value: product.protein, unit: ' g', style: ff('body', 500) },
+    { name: 'Carbs', value: product.carbs, unit: ' g', style: ff('body', 500) },
+    { name: 'Fat', value: product.fat, unit: ' g', style: ff('body', 500) },
+    { name: 'Fibre', value: product.fibre, unit: ' g', style: ff('body', 500) },
+  ].filter(r => r.value != null);
+
+  return (
+    <Screen
+      bottomGap={0}
+      footer={
+        <DetailAddBar
+          name={product.name}
+          qty={qty}
+          onQtyChange={q => cart.setQty(product.id, q)}
+          onAdd={() => cart.add(product.id)}
+          kcal={kcalKnown ? groupDigits(product.kcal ?? 0) : '–'}
+          protein={product.protein == null ? '' : `${product.protein} g protein`}
+          price={inr(product.price)}
+          soldOut={product.inStock === false}
+        />
+      }
+    >
+      <View style={styles.hero}>
+        {product.image ? (
+          <Image
+            source={product.image}
+            accessibilityLabel={product.photoLabel}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+        ) : (
+          <PhotoPlaceholder iconSize={24} style={styles.heroPlaceholder} />
+        )}
+        <HeroButton
+          icon="chevronLeft"
+          accessibilityLabel="Back"
+          accessibilityRole="link"
+          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
+        />
+        <View style={[styles.delivery, { top: 16 + insets.top }]}>
+          <Icon name="clock" size={16} color={colors.lime} />
+          <Text style={styles.deliveryText} numberOfLines={1}>
+            Delivery in 10 min
+          </Text>
+        </View>
+      </View>
+
+      <DetailSheet paddingBottom={24}>
+        <DetailTitle meta={meta} title={product.name} diet={product.diet} gap={8} />
+        {product.usp ? <Badge tone="usp" label={product.usp} style={styles.usp} /> : null}
+
+        {/* Calories and price */}
+        <View style={styles.kcalCard} accessibilityLabel="Calories and price">
+          <View style={styles.kcalTop}>
+            <View style={styles.kcalLeft}>
+              <View style={styles.kcalNumber}>
+                <Text style={styles.kcalBig}>
+                  {kcalKnown ? groupDigits(product.kcal ?? 0) : '–'}
+                </Text>
+                <Text style={styles.kcalUnit}>{product.unit ?? 'kcal'}</Text>
+              </View>
+              {product.protein != null ? (
+                <Text style={styles.kcalProtein} numberOfLines={1}>
+                  {`${product.protein} g protein${per}`}
+                </Text>
+              ) : null}
+              {kcalKnown ? null : (
+                <Text style={styles.kcalPer100}>Calories not given yet</Text>
+              )}
+            </View>
+            <View style={styles.priceBox}>
+              <Text style={styles.kcalPrice}>{inr(product.price)}</Text>
+              {product.mrp ? (
+                <Text style={styles.mrp} accessibilityLabel={`MRP ${inr(product.mrp)}`}>
+                  {inr(product.mrp)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Nutrition */}
+        {nutrition.length ? (
+          <View style={styles.section}>
+            <SectionTitle title="Nutrition" />
+            <View style={styles.table}>
+              <View style={styles.tr}>
+                <View style={[styles.cellName, styles.th]}>
+                  <Text style={styles.thText}>Nutrient</Text>
+                </View>
+                <View style={[styles.cellServing, styles.th]}>
+                  <Text style={[styles.thText, styles.right]}>{basisTitle(product)}</Text>
+                </View>
+              </View>
+              {nutrition.map((r, i) => {
+                const last = i === nutrition.length - 1 ? styles.lastCell : null;
+                return (
+                  <View key={r.name} style={[styles.tr, styles.trBody]}>
+                    <View style={[styles.cellName, last]}>
+                      <Text style={[styles.td, r.style]}>{r.name}</Text>
+                    </View>
+                    <View style={[styles.cellServing, last]}>
+                      <Text style={[styles.td, styles.right]}>
+                        {`${groupDigits(r.value ?? 0)}${r.unit}`}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* About / ingredients */}
+        {product.description || product.ingredients?.length || product.allergens?.length ? (
+          <View style={styles.section}>
+            <SectionTitle title={product.ingredients?.length ? 'Ingredients' : 'About'} />
+            {product.ingredients?.length ? (
+              <Text style={styles.ingredients}>{`${product.ingredients.join(', ')}.`}</Text>
+            ) : product.description ? (
+              <Text style={styles.ingredients}>{product.description}</Text>
+            ) : null}
+            {product.allergens?.length ? (
+              <Text style={styles.allergens}>
+                <Span style={styles.allergensLabel}>Allergens:</Span>{' '}
+                {product.allergens.join(', ').toLowerCase()}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        <GoesWellWith product={product} />
+      </DetailSheet>
+    </Screen>
+  );
+}
+
+/** Two more groceries for the user's diet, most protein for the calories. */
+function GoesWellWith({ product }: { product: Product }) {
+  const { groceries } = useShop();
+  const base = product.packOf ?? product.id;
+  const picks = goalPicks(
+    groceries.filter(p => p.id !== product.id && (p.packOf ?? p.id) !== base),
+    2,
+  );
+  if (!picks.length) {
+    return null;
+  }
+  return (
+    <View style={styles.section}>
+      <SectionTitle title="Goes well with" />
+      <View style={styles.pairings}>
+        {picks.map(p => (
+          <PairCard key={p.id} item={p} />
+        ))}
+        {picks.length === 1 ? <View style={styles.pairSpacer} /> : null}
+      </View>
+    </View>
+  );
+}
+
+/* ───────────── The design's sample grocery (muesli, 3 pack sizes) ───────────── */
+
+function DesignItem({ startId }: { startId: string }) {
+  const nav = useNav();
+  const insets = useSafeAreaInsets();
+  const [pack, setPack] = useState<Pack>(
+    PACKS.find(p => p.id === startId)?.value ?? '400g',
+  );
   const cart = useCart();
   const selected = PACKS.find(p => p.value === pack) ?? PACKS[0];
   const inCart = cart.qtyOf(selected.id);
+  const product = productById(selected.id);
 
   return (
     <Screen
@@ -152,7 +362,7 @@ export default function ItemScreen() {
       {/* Hero photo with back + delivery pill over it */}
       <View style={styles.hero}>
         <Image
-          source={images.muesliBowlHero}
+          source={product?.image}
           accessibilityLabel="Bowl of no-added-sugar muesli with yogurt, berries and dates"
           style={styles.heroImage}
           resizeMode="cover"
@@ -161,7 +371,7 @@ export default function ItemScreen() {
           icon="chevronLeft"
           accessibilityLabel="Back"
           accessibilityRole="link"
-          onPress={() => nav.navigate('Listing')}
+          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
         />
         <View style={[styles.delivery, { top: 16 + insets.top }]}>
           <Icon name="clock" size={16} color={colors.lime} />
@@ -293,15 +503,7 @@ export default function ItemScreen() {
           <Icon name="chevronRight" size={20} color={colors.ink3} />
         </Tap>
 
-        {/* Goes well with — cards link to this same screen (no-op) */}
-        <View style={styles.section}>
-          <SectionTitle title="Goes well with" />
-          <View style={styles.pairings}>
-            {PAIRINGS.map(p => (
-              <PairCard key={p.id} item={p} />
-            ))}
-          </View>
-        </View>
+        {product ? <GoesWellWith product={product} /> : null}
       </DetailSheet>
     </Screen>
   );
@@ -309,10 +511,10 @@ export default function ItemScreen() {
 
 /**
  * Grocery card in the "Goes well with" grid: padding 12 12 60, 96px
- * photo, name, kcal/100 g, protein, price, one USP chip; a full-width
- * ADD (bound to the cart) pinned 8 from the bottom.
+ * photo, name, kcal per its basis, protein, price, one USP chip; a
+ * full-width ADD (bound to the cart) pinned 8 from the bottom.
  */
-function PairCard({ item }: { item: Pairing }) {
+function PairCard({ item }: { item: Product }) {
   const nav = useNav();
   const cart = useCart();
   const qty = cart.qtyOf(item.id);
@@ -320,21 +522,34 @@ function PairCard({ item }: { item: Pairing }) {
     <View style={styles.pair}>
       <Tap
         accessibilityRole="link"
-        onPress={() => nav.navigate('Item')}
+        onPress={() => nav.push('Item', { productId: item.id })}
         pressScale={0.99}
         style={styles.pairLink}
       >
-        <Image source={item.image} style={styles.pairImage} resizeMode="cover" />
+        <ProductPhoto
+          photo={item.image ?? 'green'}
+          label="[photo]"
+          width="100%"
+          height={96}
+          radius={12}
+        />
         <View style={styles.pairName}>
-          <DietMark type="veg" style={styles.pairMark} />
+          <DietMark type={item.diet} style={styles.pairMark} />
           <Text style={styles.pairNameText}>{item.name}</Text>
         </View>
-        <Kcal value={item.kcal} unit="kcal/100 g" size="S" style={styles.pairKcal} />
-        <Text style={styles.pairProtein} numberOfLines={1}>
-          {item.protein}
-        </Text>
-        <Text style={[type.price, styles.pairPrice]}>{item.price}</Text>
-        <Badge tone="usp" label={item.usp} style={styles.pairUsp} />
+        <Kcal
+          value={item.kcal == null ? '–' : groupDigits(item.kcal)}
+          unit={item.unit ?? 'kcal'}
+          size="S"
+          style={styles.pairKcal}
+        />
+        {item.protein != null ? (
+          <Text style={styles.pairProtein} numberOfLines={1}>
+            {`${item.protein} g protein`}
+          </Text>
+        ) : null}
+        <Text style={[type.price, styles.pairPrice]}>{inr(item.price)}</Text>
+        {item.usp ? <Badge tone="usp" label={item.usp} style={styles.pairUsp} /> : null}
       </Tap>
       <View style={styles.pairAction}>
         {qty ? (
@@ -355,6 +570,18 @@ function PairCard({ item }: { item: Pairing }) {
 const styles = StyleSheet.create({
   hero: { height: 300, backgroundColor: colors.lilac },
   heroImage: { width: '100%', height: '100%' },
+  heroPlaceholder: { height: 300, paddingBottom: 24, gap: 8 },
+  gone: { paddingVertical: 12, gap: 16, alignItems: 'flex-start' },
+  goneButton: { paddingHorizontal: 20 },
+  priceBox: { alignItems: 'flex-end' },
+  mrp: {
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.ink3,
+    textDecorationLine: 'line-through',
+  },
+  pairSpacer: { flex: 1 },
   delivery: {
     position: 'absolute',
     right: 16,

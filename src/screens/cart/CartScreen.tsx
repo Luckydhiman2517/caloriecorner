@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   AddButton,
   BottomBar,
@@ -13,10 +13,9 @@ import {
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
+import { lightest, useShop } from '../../state/catalog';
 import {
-  ADD_ON_IDS,
   DELIVERY_FEE,
-  PRODUCTS,
   groupDigits,
   inr,
   plural,
@@ -35,6 +34,7 @@ import {
   ItemName,
   KcalStack,
   SectionTitle,
+  Thumb,
   UspChip,
   cartSummary,
   proteinText,
@@ -51,9 +51,13 @@ export default function CartScreen() {
   const couponOn = !!cart.coupon && cart.couponShortfall === 0;
   const saving = cart.discount + (DELIVERY_FEE - cart.delivery);
   const swapLine = cart.meals.find(l => l.product.light);
-  const addOns = PRODUCTS.filter(
-    p => ADD_ON_IDS.includes(p.id) && cart.qtyOf(p.id) === 0,
-  );
+  // "Add more": the lightest meal and the lightest grocery not in the cart.
+  const shop = useShop();
+  const notInCart = (p: { id: string }) => cart.qtyOf(p.id) === 0;
+  const addOns = [
+    ...lightest(shop.meals.filter(notInCart), 1),
+    ...lightest(shop.groceries.filter(notInCart), 1),
+  ];
 
   if (!cart.items) {
     return (
@@ -199,11 +203,12 @@ export default function CartScreen() {
               return (
                 <View key={a.id} style={[ui.card, styles.addOn]}>
                   <View style={styles.addOnTop}>
-                    <Image
-                      source={a.image}
-                      accessibilityLabel={a.name}
-                      resizeMode="cover"
-                      style={styles.addOnImage}
+                    <Thumb
+                      image={a.image}
+                      label={a.name}
+                      size={44}
+                      radius={12}
+                      placeholderLabel={null}
                     />
                     <AddButton name={a.name} onPress={() => cart.add(a.id)} />
                   </View>
@@ -342,7 +347,7 @@ function SwapCard({
   if (!p.light) {
     return null;
   }
-  const kcal = (p.kcal - p.light.kcal) * line.qty;
+  const kcal = ((p.kcal ?? p.light.kcal) - p.light.kcal) * line.qty;
   const protein = ((p.protein ?? 0) - p.light.protein) * line.qty;
   const price = (p.price - p.light.price) * line.qty;
   const swapped = line.isLight;
@@ -427,7 +432,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  addOnImage: { width: 44, height: 44, borderRadius: 12 },
   addOnName: { marginTop: 10 },
   addOnNameText: { fontSize: 13, lineHeight: 18 },
   addOnPrice: { marginTop: 'auto', paddingTop: 8 },

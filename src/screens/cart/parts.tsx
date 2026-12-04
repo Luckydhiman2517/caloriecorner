@@ -32,13 +32,14 @@ import {
   groupDigits,
   inr,
   plural,
-  productById,
   useCart,
   type CartLine,
+  type DayNumbers,
   type Product,
   type ProductId,
   type Totals,
 } from '../../state/cart';
+import { lightest, useShop } from '../../state/catalog';
 import { colors, type Diet } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
@@ -107,7 +108,9 @@ export function cartSummary(t: Totals): string {
 }
 
 /** "2 meals · 680 kcal · 52 g protein" (Tracking · Your items). */
-export function mealsSummary(t: Totals): string {
+export function mealsSummary(
+  t: Pick<Totals, 'mealUnits' | 'groceryUnits' | 'mealKcal' | 'protein'>,
+): string {
   if (!t.mealUnits) {
     return plural(t.groceryUnits, 'grocery', 'groceries');
   }
@@ -282,6 +285,10 @@ export function QtyStepper({
   );
 }
 
+/** "1,520", or a dash when the shop hasn't given the calories. */
+export const kcalText = (kcal: number | null) =>
+  kcal == null ? '–' : groupDigits(kcal);
+
 /* ───────────── Item name with the diet mark ───────────── */
 
 export function ItemName({
@@ -292,7 +299,7 @@ export function ItemName({
   header = false,
 }: {
   name: string;
-  diet: Diet;
+  diet: Diet | null;
   textStyle?: StyleProp<TextStyle>;
   markTop?: number;
   header?: boolean;
@@ -321,7 +328,8 @@ export function KcalStack({
   align = 'left',
   style,
 }: {
-  kcal: number;
+  /** null: the shop hasn't given the calories. */
+  kcal: number | null;
   unit?: string;
   protein?: string;
   price: string;
@@ -330,7 +338,7 @@ export function KcalStack({
 }) {
   return (
     <View style={[align === 'right' ? s.alignRight : null, style]}>
-      <Kcal value={groupDigits(kcal)} unit={unit} size="S" />
+      <Kcal value={kcalText(kcal)} unit={unit} size="S" />
       {protein ? (
         <Text style={ui.protein} numberOfLines={1}>
           {protein}
@@ -352,7 +360,8 @@ export function KcalRow({
   gap = 10,
   style,
 }: {
-  kcal: number;
+  /** null: the shop hasn't given the calories. */
+  kcal: number | null;
   unit?: string;
   protein?: string;
   price?: string;
@@ -361,7 +370,7 @@ export function KcalRow({
 }) {
   return (
     <View style={[s.kcalRow, { gap }, style]}>
-      <Kcal value={groupDigits(kcal)} unit={unit} size="S" />
+      <Kcal value={kcalText(kcal)} unit={unit} size="S" />
       {protein ? (
         <Text style={ui.protein} numberOfLines={1}>
           {protein}
@@ -428,14 +437,15 @@ export function Thumb({
 export type CartItem = {
   id: string;
   name: string;
-  diet: Diet;
+  diet: Diet | null;
   image?: ImageSourcePropType;
   /** alt / aria-label of the photo */
   photoLabel: string;
   /** One USP chip (meals); groceries show "Not counted today" instead. */
   usp?: string;
   notCounted?: boolean;
-  kcal: number;
+  /** null: the shop hasn't given the calories. */
+  kcal: number | null;
   unit?: string;
   protein?: string;
   price: string;
@@ -452,7 +462,7 @@ export function toCartItem(l: CartLine): CartItem {
     photoLabel: l.product.photoLabel,
     usp: meal ? l.product.usp : undefined,
     notCounted: !meal,
-    kcal: l.kcal,
+    kcal: l.kcalKnown ? l.kcal : null,
     unit: l.product.unit,
     protein: proteinOf(l),
     price: inr(l.price),
@@ -503,10 +513,11 @@ export function CartItemRow({
 export type OrderLine = {
   key: string;
   name: string;
-  diet: Diet;
+  diet: Diet | null;
   meta: string;
   notCounted?: boolean;
-  kcal: number;
+  /** null: the shop hasn't given the calories. */
+  kcal: number | null;
   unit?: string;
   protein?: string;
   price: string;
@@ -525,7 +536,7 @@ export function useOrderLines(): OrderLine[] {
       meta: l.isLight ? `Qty ${l.qty} · Light` : `Qty ${l.qty}`,
       notCounted: !meal,
       // Meals count toward today; groceries show kcal per their basis.
-      kcal: meal ? l.qty * l.kcal : l.kcal,
+      kcal: !l.kcalKnown ? null : meal ? l.qty * l.kcal : l.kcal,
       unit: l.product.unit,
       protein,
       price: inr(l.qty * l.price),
@@ -618,7 +629,7 @@ const RING_TONES = {
 } as const;
 
 /** "Today: 580 kcal eaten plus 680 kcal in this order, 1,260 of 1,600 kcal, 79%" */
-export function dayRingLabel(t: Totals, withPct = true): string {
+export function dayRingLabel(t: DayNumbers, withPct = true): string {
   return `Today: ${groupDigits(DAY_EATEN)} kcal eaten plus ${groupDigits(
     t.mealKcal,
   )} kcal in this order, ${groupDigits(t.dayTotal)} of ${groupDigits(
@@ -636,13 +647,17 @@ export function DayRing({
   tone = 'light',
   showPct = true,
   accessibilityLabel,
+  day,
 }: {
   size?: keyof typeof RING;
   tone?: keyof typeof RING_TONES;
   showPct?: boolean;
   accessibilityLabel: string;
+  /** Another order's numbers (a placed order); default: the cart. */
+  day?: DayNumbers;
 }) {
-  const { mealKcal, dayTarget, dayTotal, dayTotalPct } = useCart();
+  const cart = useCart();
+  const { mealKcal, dayTarget, dayTotal, dayTotalPct } = day ?? cart;
   const { r, w } = RING[size];
   const t = RING_TONES[tone];
   const c = size / 2;
@@ -725,17 +740,25 @@ export function DayRing({
 export function DaySummary({
   title,
   tone = 'light',
+  day,
 }: {
   title: string;
   tone?: 'light' | 'dark';
+  /** Another order's numbers (a placed order); default: the cart. */
+  day?: DayNumbers;
 }) {
-  const cart = useCart();
+  const fromCart = useCart();
+  const cart = day ?? fromCart;
   const dark = tone === 'dark';
   const { fill, orderOpacity } = RING_TONES[tone];
   const sub = dark ? colors.onDarkMuted : colors.ink2;
   return (
     <View style={dark ? s.dayDark : [ui.card, s.dayLight]}>
-      <DayRing tone={tone} accessibilityLabel={dayRingLabel(cart)} />
+      <DayRing
+        tone={tone}
+        day={cart}
+        accessibilityLabel={dayRingLabel(cart)}
+      />
       <View style={ui.flex}>
         <Text
           style={[type.eyebrow, dark ? s.limeText : null]}
@@ -801,11 +824,10 @@ function LegendItem({
 
 /* ───────────── Empty cart (Cart, Cart states) ───────────── */
 
-const EMPTY_PICKS: ProductId[] = ['chaat', 'berryBowl', 'khichdi'];
-
 /**
  * Bag tile · "Your cart is empty" · kcal left today · three picks with ADD
- * · Browse meals. `onAdd` binds the ADD buttons to the cart.
+ * · Browse meals. The picks are the lightest meals for the user's diet.
+ * `onAdd` binds the ADD buttons to the cart.
  */
 export function EmptyCart({
   onAdd,
@@ -816,7 +838,8 @@ export function EmptyCart({
 }) {
   const nav = useNav();
   const { dayTarget } = useCart();
-  const picks = EMPTY_PICKS.map(productById).filter((p): p is Product => !!p);
+  const { meals } = useShop();
+  const picks = lightest(meals, 3);
   return (
     <View style={style}>
       <View style={s.empty}>
@@ -836,7 +859,7 @@ export function EmptyCart({
             <View key={p.id} style={[s.pick, i === 0 ? null : ui.rowTop]}>
               <Tap
                 accessibilityRole="link"
-                onPress={() => nav.navigate('Meal')}
+                onPress={() => nav.navigate('Meal', { productId: p.id })}
                 pressScale={0.99}
                 style={s.pickLink}
               >

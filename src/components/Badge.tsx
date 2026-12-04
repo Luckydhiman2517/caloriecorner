@@ -34,10 +34,14 @@ export function DietMark({
   style,
   size = 14,
 }: {
-  type: Diet;
+  /** null / undefined: the diet isn't known, so no mark is drawn. */
+  type: Diet | null | undefined;
   style?: StyleProp<ViewStyle>;
   size?: number;
 }) {
+  if (!diet) {
+    return null;
+  }
   const c = colors.diet[diet].mark;
   const dot = size >= 16 ? 7 : 6;
   return (

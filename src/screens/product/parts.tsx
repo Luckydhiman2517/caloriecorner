@@ -11,6 +11,7 @@
 import { useRoute } from '@react-navigation/native';
 import { useState, type ReactNode } from 'react';
 import {
+  ActivityIndicator,
   Image,
   StyleSheet,
   View,
@@ -52,6 +53,7 @@ import {
   type Product,
   type ProductId,
 } from '../../state/cart';
+import { useShop } from '../../state/catalog';
 import { dietLabel, useDiet } from '../../state/diet';
 import { addressLabel, addressLine, useDefaultAddress } from '../../state/addresses';
 import { useAuth } from '../../auth/AuthProvider';
@@ -548,14 +550,30 @@ export function productCard(id: ProductId, photo?: Photo) {
     productId: p.id,
     diet: p.diet,
     name: p.name,
-    kcal: p.kcal,
+    // Calories the shop hasn't given show as a dash, never a guess.
+    kcal: p.kcal ?? KCAL_UNKNOWN,
     unit: p.unit ?? 'kcal',
-    protein: proteinLabel(p),
+    protein: p.protein == null ? undefined : proteinLabel(p),
     usp: p.usp,
     price: inr(p.price),
     photo: photo ?? p.image ?? ('warm' as Photo),
     to,
+    action: p.inStock === false ? <SoldOut /> : undefined,
   };
+}
+
+/** Shown in place of a kcal number the shop hasn't given. */
+export const KCAL_UNKNOWN = '–';
+
+/** In the ADD slot of a product that's sold out right now. */
+export function SoldOut() {
+  return (
+    <View style={styles.addHit}>
+      <View style={[styles.add, styles.soldOut]}>
+        <Text style={[styles.addText, styles.soldOutText]}>Sold out</Text>
+      </View>
+    </View>
+  );
 }
 
 /* ───────────── Meal card (200 wide, horizontal rails) ───────────── */
@@ -588,7 +606,7 @@ export function MealCard({
   usp?: string;
   /** Older callers: a badge of any tone in the USP chip's place. */
   badge?: { label: string; tone: BadgeTone };
-  diet: Diet;
+  diet: Diet | null;
   name: string;
   /** No longer drawn on cards (07.1). */
   meta?: string;
@@ -613,7 +631,7 @@ export function MealCard({
     <View style={[styles.mealCard, style]}>
       <Tap
         accessibilityRole="link"
-        onPress={onPress ?? (() => navigateTo(nav, to))}
+        onPress={onPress ?? (() => navigateTo(nav, to, productId ? { productId } : undefined))}
       >
         <View style={styles.mealPhoto}>
           <ProductPhoto photo={photo} width="100%" height={112} />
@@ -682,7 +700,7 @@ export function ProductRow({
 }: {
   photo: Photo;
   photoSize?: number;
-  diet: Diet;
+  diet: Diet | null;
   name: string;
   /** No longer drawn on cards (07.1). */
   meta?: string;
@@ -715,7 +733,7 @@ export function ProductRow({
       {badge}
       <Tap
         accessibilityRole="link"
-        onPress={onPress ?? (() => navigateTo(nav, to))}
+        onPress={onPress ?? (() => navigateTo(nav, to, productId ? { productId } : undefined))}
         style={styles.productLink}
       >
         <ProductPhoto photo={photo} width={photoSize} height={photoSize} radius={14} />
@@ -778,7 +796,7 @@ export function DishRow({
   action,
 }: {
   photo: Photo;
-  diet: Diet;
+  diet: Diet | null;
   name: string;
   /** No longer drawn on cards (07.1). */
   description?: string;
@@ -803,7 +821,7 @@ export function DishRow({
     <View>
       <Tap
         accessibilityRole="link"
-        onPress={onPress ?? (() => navigateTo(nav, to))}
+        onPress={onPress ?? (() => navigateTo(nav, to, productId ? { productId } : undefined))}
         style={styles.dishLink}
       >
         <View style={styles.dishBody}>
@@ -851,10 +869,13 @@ export const SHELVES: { key: Shelf; label: string; min: number; max: number }[] 
 
 const shelfIndex = (shelf: Shelf) => SHELVES.findIndex(s => s.key === shelf);
 
-/** True when `kcal` (per item, or per basis for groceries) is on `shelf`. */
-export function inShelf(kcal: number, shelf: Shelf) {
+/**
+ * True when `kcal` (per item, or per basis for groceries) is on `shelf`.
+ * Unknown calories (null) are on no shelf.
+ */
+export function inShelf(kcal: number | null, shelf: Shelf) {
   const s = SHELVES[shelfIndex(shelf)];
-  return kcal >= s.min && kcal < s.max;
+  return kcal != null && kcal >= s.min && kcal < s.max;
 }
 
 type ShelfCell = {
@@ -946,6 +967,68 @@ export function ShelfGrid({
 }
 
 /**
+ * Where a list of products would be, while there is none to show: the menu
+ * is loading, it couldn't load ("Try again"), or nothing on it suits the
+ * user's diet ("Change diet"). Renders nothing once there are products.
+ * `kind` limits "nothing for your diet" to meals or groceries.
+ */
+export function MenuNotice({
+  kind,
+  style,
+}: {
+  kind?: Product['kind'];
+  style?: StyleProp<ViewStyle>;
+}) {
+  const nav = useNav();
+  const shop = useShop();
+  const list = kind === 'meal' ? shop.meals : kind === 'grocery' ? shop.groceries : shop.products;
+  if (shop.status === 'loading' && !list.length) {
+    return (
+      <View style={[styles.empty, style]} accessibilityLiveRegion="polite">
+        <ActivityIndicator color={colors.violet} />
+        <Text style={styles.emptyHint}>Loading the menu…</Text>
+      </View>
+    );
+  }
+  if (shop.status === 'error' && !list.length) {
+    return (
+      <View style={[styles.empty, style]}>
+        <Text style={[type.h3, styles.emptyTitle]} accessibilityRole="header">
+          Couldn't load the menu
+        </Text>
+        <Text style={styles.emptyHint}>{shop.error}</Text>
+        <Button
+          variant="secondary"
+          label="Try again"
+          onPress={shop.reload}
+          style={styles.emptyButton}
+        />
+      </View>
+    );
+  }
+  if (!list.length) {
+    const what = kind === 'grocery' ? 'groceries' : kind === 'meal' ? 'meals' : 'items';
+    return (
+      <View style={[styles.empty, style]}>
+        <Text style={[type.h3, styles.emptyTitle]} accessibilityRole="header">
+          {`No ${what} for your diet yet`}
+        </Text>
+        <Text style={styles.emptyHint}>
+          {`You're set to ${dietLabel(shop.diet)}. New dishes and groceries are added often.`}
+        </Text>
+        <Button
+          variant="secondary"
+          label="Change diet"
+          onPress={() => nav.navigate('Diet')}
+          style={styles.emptyButton}
+        />
+      </View>
+    );
+  }
+  return null;
+}
+
+/**
  * Empty shelf (07.12): "Nothing under 100 kcal yet" · "Try the next shelf
  * up." and one fix — a secondary button to the neighbouring shelf.
  */
@@ -999,17 +1082,21 @@ const SORTS: { key: SortKey; label: string; icon: IconName; a11y: string }[] = [
   { key: 'price', label: 'Price', icon: 'arrowUp', a11y: 'Price, low to high' },
 ];
 
-/** Calories low → high, protein high → low, price low → high (stable). */
-export function sortProducts<T extends { kcal: number; price: number; protein?: number }>(
-  list: T[],
-  key: SortKey,
-): T[] {
+/**
+ * Calories low → high, protein high → low, price low → high (stable).
+ * Unknown calories or protein go last; sold-out products after the rest.
+ */
+export function sortProducts<
+  T extends { kcal: number | null; price: number; protein?: number; inStock?: boolean },
+>(list: T[], key: SortKey): T[] {
+  const last = Number.MAX_SAFE_INTEGER;
   const by = {
-    kcal: (a: T, b: T) => a.kcal - b.kcal,
-    protein: (a: T, b: T) => (b.protein ?? 0) - (a.protein ?? 0),
+    kcal: (a: T, b: T) => (a.kcal ?? last) - (b.kcal ?? last),
+    protein: (a: T, b: T) => (b.protein ?? -1) - (a.protein ?? -1),
     price: (a: T, b: T) => a.price - b.price,
   }[key];
-  return [...list].sort(by);
+  const soldOut = (p: T) => (p.inStock === false ? 1 : 0);
+  return [...list].sort((a, b) => soldOut(a) - soldOut(b) || by(a, b));
 }
 
 /**
@@ -1099,7 +1186,8 @@ export function takeListingIntent(): ListingIntent | null {
   return i;
 }
 
-export type MenuCategory = 'breakfast' | 'bowls' | 'wraps' | 'snacks';
+/** A menu section: the product's category as the shop names it. */
+export type MenuCategory = string;
 
 let menuIntent: MenuCategory | null = null;
 
@@ -1224,6 +1312,8 @@ const styles = StyleSheet.create({
     letterSpacing: em(0.04, 13),
     color: colors.ink,
   },
+  soldOut: { borderWidth: 1, borderColor: colors.lineStrong },
+  soldOutText: { color: colors.ink3, letterSpacing: 0 },
 
   /* shared name / text bits */
   nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },

@@ -3,12 +3,14 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { BottomNav, Icon, Screen, ScreenHeader, Text } from '../../components';
 import { useNav } from '../../navigation/types';
-import { plural, productById, type Product, type ProductId } from '../../state/cart';
+import { plural, type Product } from '../../state/cart';
+import { useShop } from '../../state/catalog';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
 import {
   DietChip,
+  MenuNotice,
   ProductRow,
   ShelfEmpty,
   ShelfGrid,
@@ -22,35 +24,19 @@ import {
   type SortKey,
 } from './parts';
 
-/**
- * What search and the shelves list, as drawn: the 300–500 shelf holds
- * five picks (the Meals-menu-only bowls and pancakes stay on the menu).
- */
-const LISTING_IDS: ProductId[] = [
-  'paneer',
-  'eggWrap',
-  'rajmaBowl',
-  'berryBowl',
-  'khichdi',
-  'omelette',
-  'chaat',
-  'upma',
-  'yogurt',
-  'eggs',
-  'sprouts',
-  'muesli',
-  'blueberries',
-];
-
-const LISTING = LISTING_IDS.map(id => productById(id)).filter(
-  (p): p is Product => !!p,
-);
+/** Search looks in the name, menu section, brand and kitchen. */
+const matches = (p: Product, q: string) =>
+  [p.name, p.category, p.brand, p.kitchen].some(
+    t => !!t && t.toLowerCase().includes(q),
+  );
 
 /** 2.3 Listing · Calorie shelves — design file: Product-Listing.dc.html */
 export default function ListingScreen() {
   const nav = useNav();
+  // Everything on the menu for the user's diet (meals and groceries).
+  const { products } = useShop();
   const [query, setQuery] = useState('');
-  const [shelf, setShelf] = useState<Shelf | null>('300-500');
+  const [shelf, setShelf] = useState<Shelf | null>(null);
   const [sort, setSort] = useState<SortKey>('protein');
 
   // Home's shelves (and Groceries' "See all") open Listing on a shelf.
@@ -68,10 +54,8 @@ export default function ListingScreen() {
 
   const q = query.trim().toLowerCase();
   const results = sortProducts(
-    LISTING.filter(
-      p =>
-        (shelf === null || inShelf(p.kcal, shelf)) &&
-        (!q || p.name.toLowerCase().includes(q)),
+    products.filter(
+      p => (shelf === null || inShelf(p.kcal, shelf)) && (!q || matches(p, q)),
     ),
     sort,
   );
@@ -111,7 +95,8 @@ export default function ListingScreen() {
         selected={shelf}
         onPress={key => {
           if (key !== 'protein') {
-            setShelf(key);
+            // Tapping the shelf that's on shows every calorie count again.
+            setShelf(on => (on === key ? null : key));
           }
         }}
         style={styles.shelves}
@@ -119,7 +104,9 @@ export default function ListingScreen() {
       <SortRow value={sort} onChange={setSort} style={styles.sort} />
 
       {/* Results */}
-      {results.length ? (
+      {!products.length ? (
+        <MenuNotice />
+      ) : results.length ? (
         <View style={styles.list}>
           {results.map(p => (
             <ProductRow key={p.id} {...productCard(p.id)} />

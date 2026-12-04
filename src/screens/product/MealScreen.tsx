@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { PhotoPlaceholder, Screen, Span, Text } from '../../components';
-import { useNav } from '../../navigation/types';
+import { Image, StyleSheet, View } from 'react-native';
+import { Button, PhotoPlaceholder, Screen, Span, Text } from '../../components';
+import { useNav, useParams } from '../../navigation/types';
 import {
   DAY_EATEN,
   groupDigits,
   inr,
   productById,
   useCart,
-  type ProductId,
+  type Product,
 } from '../../state/cart';
+import { useShop } from '../../state/catalog';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em, type } from '../../theme/type';
@@ -23,9 +24,13 @@ import {
   OptionRow,
   SectionTitle,
 } from './detailParts';
+import { MenuNotice } from './parts';
 
-const MEAL_ID: ProductId = 'paneer';
-const NAME = 'Paneer tikka millet bowl';
+/**
+ * The design's sample dish. Its portions and add-ons are the design's own
+ * (the shop has no such data), so only it shows them.
+ */
+const DESIGN_MEAL = 'paneer';
 
 const PORTIONS = [
   { value: 'regular', title: 'Regular', kcal: '420', protein: '28 g protein', price: '₹249' },
@@ -66,65 +71,140 @@ const ADD_ONS = [
   },
 ] as const;
 
-const MACROS = [
-  { value: '28 g', label: 'protein', valueColor: colors.proteinBlue, dot: colors.proteinBlue },
-  { value: '38 g', label: 'carbs', valueColor: colors.ink, dot: colors.ink2 },
-  { value: '17 g', label: 'fat', valueColor: colors.ink, dot: colors.violet },
-  { value: '7 g', label: 'fibre', valueColor: colors.ink, dot: null },
-] as const;
+/** g → share of energy: protein and carbs 4 kcal/g, fat 9 kcal/g. */
+function energySplit(p: Product) {
+  if (p.protein == null || p.carbs == null || p.fat == null) {
+    return null;
+  }
+  const parts = { protein: p.protein * 4, carbs: p.carbs * 4, fat: p.fat * 9 };
+  const total = parts.protein + parts.carbs + parts.fat;
+  if (!total) {
+    return null;
+  }
+  const pct = (v: number) => Math.round((v / total) * 100);
+  return { protein: pct(parts.protein), carbs: pct(parts.carbs), fat: pct(parts.fat) };
+}
 
-const INGREDIENTS = [
-  'Foxtail millet',
-  'Paneer',
-  'Bell peppers',
-  'Mint chutney',
-  'Mustard oil',
-];
+/** "per bowl" → "bowl"; anything else is a serving. */
+const servingNoun = (basis?: string) => {
+  const m = basis?.match(/^per\s+(?:1\s+)?([a-z]+)$/i);
+  return m && !/^\d/.test(m[1]) && m[1] !== 'g' && m[1] !== 'ml' ? m[1].toLowerCase() : 'serving';
+};
 
 /** 2.5 Meal detail — design file: Product-Meal.dc.html */
 export default function MealScreen() {
   const nav = useNav();
+  const params = useParams<'Meal'>();
+  const { meals } = useShop();
+  // The meal that was tapped; opened from elsewhere, the first on the menu.
+  const product = params?.productId ? productById(params.productId) : meals[0];
+
+  if (!product) {
+    return (
+      <Screen>
+        <View style={styles.hero}>
+          <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
+          <HeroButton
+            icon="chevronLeft"
+            accessibilityLabel="Back"
+            accessibilityRole="link"
+            onPress={() => nav.navigate('Home')}
+          />
+        </View>
+        <DetailSheet paddingBottom={28}>
+          {params?.productId ? (
+            <View style={styles.gone}>
+              <Text style={type.h2} accessibilityRole="header">
+                This item is no longer on the menu
+              </Text>
+              <Button
+                variant="secondary"
+                label="Browse meals"
+                onPress={() => nav.navigate('Menu')}
+                style={styles.goneButton}
+              />
+            </View>
+          ) : (
+            <MenuNotice kind="meal" />
+          )}
+        </DetailSheet>
+      </Screen>
+    );
+  }
+  return <MealDetail key={product.id} product={product} />;
+}
+
+function MealDetail({ product }: { product: Product }) {
+  const nav = useNav();
   const [portion, setPortion] = useState<Portion>('regular');
   const [addOns, setAddOns] = useState<Record<string, boolean>>({});
   const cart = useCart();
-  const qty = cart.qtyOf(MEAL_ID);
-  // One more bowl, at the portion the cart holds (Light after "Swap & save").
-  const line = cart.lines.find(l => l.product.id === MEAL_ID);
-  const product = productById(MEAL_ID);
-  const unitKcal = line?.kcal ?? product?.kcal ?? 0;
-  const unitPrice = line?.price ?? product?.price ?? 0;
-  const unitProtein = line?.protein ?? product?.protein ?? 0;
+  const id = product.id;
+  const design = id === DESIGN_MEAL;
+  const qty = cart.qtyOf(id);
+  // One more, at the portion the cart holds (Light after "Swap & save").
+  const line = cart.lines.find(l => l.product.id === id);
+  const kcalKnown = product.kcal != null;
+  const unitKcal = line?.kcal ?? product.kcal ?? 0;
+  const unitPrice = line?.price ?? product.price;
+  const unitProtein = line?.protein ?? product.protein;
+  const noun = servingNoun(product.nutritionBasis);
 
-  // Your day with the bowls in the cart (one bowl before it is added).
-  const bowls = Math.max(qty, 1);
-  const bowlKcal = unitKcal * bowls;
+  // Your day with these in the cart (one before it is added).
+  const count = Math.max(qty, 1);
+  const thisKcal = unitKcal * count;
   const target = cart.dayTarget;
-  const withBowl = DAY_EATEN + bowlKcal;
-  const over = withBowl > target;
+  const withThis = DAY_EATEN + thisKcal;
+  const over = withThis > target;
+  const thisLabel = count > 1 ? `${count} ${noun}s` : `this ${noun}`;
+
+  const split = energySplit(product);
+  const macros = [
+    { value: product.protein, label: 'protein', valueColor: colors.proteinBlue, dot: colors.proteinBlue },
+    { value: product.carbs, label: 'carbs', valueColor: colors.ink, dot: colors.ink2 },
+    { value: product.fat, label: 'fat', valueColor: colors.ink, dot: colors.violet },
+    { value: product.fibre, label: 'fibre', valueColor: colors.ink, dot: null },
+  ].filter(m => m.value != null);
+  const meta = [
+    product.category,
+    product.prepMinutes ? `${product.prepMinutes} min` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Screen
       bottomGap={0}
       footer={
         <DetailAddBar
-          name={NAME}
+          name={product.name}
           qty={qty}
-          onQtyChange={q => cart.setQty(MEAL_ID, q)}
-          onAdd={() => cart.add(MEAL_ID)}
-          kcal={groupDigits(unitKcal)}
-          protein={`${unitProtein} g protein`}
+          onQtyChange={q => cart.setQty(id, q)}
+          onAdd={() => cart.add(id)}
+          kcal={kcalKnown ? groupDigits(unitKcal) : '–'}
+          protein={unitProtein == null ? '' : `${unitProtein} g protein`}
           price={inr(unitPrice)}
+          soldOut={product.inStock === false}
         />
       }
     >
-      {/* Hero: dish photo placeholder with back + favourite over it */}
+      {/* Hero: dish photo with back + favourite over it */}
       <View style={styles.hero}>
-        <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
+        {product.image ? (
+          <Image
+            source={product.image}
+            accessibilityLabel={product.photoLabel}
+            resizeMode="cover"
+            style={styles.heroImage}
+          />
+        ) : (
+          <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
+        )}
         <HeroButton
           icon="chevronLeft"
           accessibilityLabel="Back"
           accessibilityRole="link"
-          onPress={() => nav.navigate('Home')}
+          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Home'))}
         />
         <HeroButton
           icon="heart"
@@ -137,140 +217,162 @@ export default function MealScreen() {
       </View>
 
       <DetailSheet paddingBottom={28}>
-        <DetailTitle meta="Bowls · 25 min" title={NAME} />
-        <Text style={[type.body, styles.lede]}>
-          Smoky paneer, foxtail millet, mint chutney.
-        </Text>
+        <DetailTitle meta={meta} title={product.name} diet={product.diet} />
+        {product.description ? (
+          <Text style={[type.body, styles.lede]}>{product.description}</Text>
+        ) : null}
 
         {/* Calories and macros */}
         <View style={styles.kcalCard} accessibilityLabel="Calories and macros">
           <View style={styles.kcalTop}>
             <View style={styles.kcalNumber}>
-              <Text style={styles.kcalBig}>420</Text>
+              <Text style={styles.kcalBig}>
+                {kcalKnown ? groupDigits(product.kcal ?? 0) : '–'}
+              </Text>
               <Text style={styles.kcalUnit}>kcal</Text>
-              <Text style={styles.kcalBasis}>per bowl</Text>
+              <Text style={styles.kcalBasis}>
+                {kcalKnown ? product.nutritionBasis ?? 'per serving' : 'not given yet'}
+              </Text>
             </View>
-            <Text style={styles.kcalPrice}>₹249</Text>
+            <Text style={styles.kcalPrice}>{inr(product.price)}</Text>
           </View>
-          <Text style={styles.kcalProtein} numberOfLines={1}>
-            28 g protein
-          </Text>
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel="Energy split: 27% protein, 36% carbs, 37% fat"
-            style={styles.split}
-          >
-            <View style={[styles.splitPart, styles.splitProtein]} />
-            <View style={[styles.splitPart, styles.splitCarbs]} />
-            <View style={[styles.splitPart, styles.splitFat]} />
-          </View>
-          <View style={styles.macros}>
-            {MACROS.map(m => (
-              <View key={m.label} style={styles.macro}>
-                <Text style={[styles.macroValue, { color: m.valueColor }]}>
-                  {m.value}
-                </Text>
-                <View style={styles.macroLabelRow}>
-                  <View
-                    style={[
-                      styles.macroDot,
-                      m.dot ? { backgroundColor: m.dot } : styles.macroDotRing,
-                    ]}
-                  />
-                  <Text style={styles.macroLabel}>{m.label}</Text>
+          {product.protein != null ? (
+            <Text style={styles.kcalProtein} numberOfLines={1}>
+              {`${product.protein} g protein`}
+            </Text>
+          ) : null}
+          {split ? (
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`Energy split: ${split.protein}% protein, ${split.carbs}% carbs, ${split.fat}% fat`}
+              style={styles.split}
+            >
+              <View style={[styles.splitPart, styles.splitProtein, { flex: split.protein }]} />
+              <View style={[styles.splitPart, styles.splitCarbs, { flex: split.carbs }]} />
+              <View style={[styles.splitPart, styles.splitFat, { flex: split.fat }]} />
+            </View>
+          ) : null}
+          {macros.length ? (
+            <View style={styles.macros}>
+              {macros.map(m => (
+                <View key={m.label} style={styles.macro}>
+                  <Text style={[styles.macroValue, { color: m.valueColor }]}>
+                    {`${m.value} g`}
+                  </Text>
+                  <View style={styles.macroLabelRow}>
+                    <View
+                      style={[
+                        styles.macroDot,
+                        m.dot ? { backgroundColor: m.dot } : styles.macroDotRing,
+                      ]}
+                    />
+                    <Text style={styles.macroLabel}>{m.label}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Your day — track Lilac, eaten Violet, this dish Violet 40% */}
+        {kcalKnown ? (
+          <View style={styles.day} accessibilityLabel="Your day">
+            <DayRing
+              size={56}
+              radius={24}
+              strokeWidth={7}
+              eaten={DAY_EATEN}
+              extra={thisKcal}
+              target={target}
+              accessibilityLabel={`With ${thisLabel}: ${groupDigits(withThis)} of ${groupDigits(
+                target,
+              )} kcal today`}
+            />
+            <View style={styles.dayBody}>
+              <Text style={styles.dayText}>
+                {over ? 'Puts you at ' : null}
+                <Span style={styles.dayNumber}>{groupDigits(withThis)}</Span>
+                {` / ${groupDigits(target)}${over ? '' : ' kcal'} today`}
+              </Text>
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.legendEaten]} />
+                  <Text style={styles.legendText}>{groupDigits(DAY_EATEN)} eaten</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.legendThis]} />
+                  <Text style={styles.legendText}>
+                    {`${groupDigits(thisKcal)} ${count > 1 ? `for ${thisLabel}` : thisLabel}`}
+                  </Text>
                 </View>
               </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Your day — track Lilac, eaten Violet, this bowl Violet 40% */}
-        <View style={styles.day} accessibilityLabel="Your day">
-          <DayRing
-            size={56}
-            radius={24}
-            strokeWidth={7}
-            eaten={DAY_EATEN}
-            extra={bowlKcal}
-            target={target}
-            accessibilityLabel={`With ${
-              bowls > 1 ? `${bowls} bowls` : 'this bowl'
-            }: ${groupDigits(withBowl)} of ${groupDigits(target)} kcal today`}
-          />
-          <View style={styles.dayBody}>
-            <Text style={styles.dayText}>
-              {over ? 'Puts you at ' : null}
-              <Span style={styles.dayNumber}>{groupDigits(withBowl)}</Span>
-              {` / ${groupDigits(target)}${over ? '' : ' kcal'} today`}
-            </Text>
-            <View style={styles.legend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.legendEaten]} />
-                <Text style={styles.legendText}>{groupDigits(DAY_EATEN)} eaten</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.legendThis]} />
-                <Text style={styles.legendText}>
-                  {groupDigits(bowlKcal)}{' '}
-                  {bowls > 1 ? `for ${bowls} bowls` : 'this bowl'}
-                </Text>
-              </View>
             </View>
           </View>
-        </View>
+        ) : null}
 
-        {/* Choose portion */}
-        <View accessibilityRole="radiogroup" style={styles.fieldset}>
-          <SectionTitle title="Choose portion" hint="Pick 1" />
-          <View style={styles.options}>
-            {PORTIONS.map(p => (
-              <OptionRow
-                key={p.value}
-                title={p.title}
-                subtitle={'subtitle' in p ? p.subtitle : undefined}
-                kcal={p.kcal}
-                protein={p.protein}
-                price={p.price}
-                selected={portion === p.value}
-                onPress={() => setPortion(p.value)}
-              />
-            ))}
+        {/* Choose portion (the design's sample dish only) */}
+        {design ? (
+          <View accessibilityRole="radiogroup" style={styles.fieldset}>
+            <SectionTitle title="Choose portion" hint="Pick 1" />
+            <View style={styles.options}>
+              {PORTIONS.map(p => (
+                <OptionRow
+                  key={p.value}
+                  title={p.title}
+                  subtitle={'subtitle' in p ? p.subtitle : undefined}
+                  kcal={p.kcal}
+                  protein={p.protein}
+                  price={p.price}
+                  selected={portion === p.value}
+                  onPress={() => setPortion(p.value)}
+                />
+              ))}
+            </View>
           </View>
-        </View>
+        ) : null}
 
-        {/* Add-ons */}
-        <View style={styles.fieldset}>
-          <SectionTitle title="Add-ons" hint="Optional" />
-          <View style={styles.options}>
-            {ADD_ONS.map(a => (
-              <OptionRow
-                key={a.value}
-                kind="checkbox"
-                title={a.title}
-                kcal={a.kcal}
-                protein={a.protein}
-                price={a.price}
-                selected={!!addOns[a.value]}
-                onPress={() => setAddOns(s => ({ ...s, [a.value]: !s[a.value] }))}
-              />
-            ))}
+        {/* Add-ons (the design's sample dish only) */}
+        {design ? (
+          <View style={styles.fieldset}>
+            <SectionTitle title="Add-ons" hint="Optional" />
+            <View style={styles.options}>
+              {ADD_ONS.map(a => (
+                <OptionRow
+                  key={a.value}
+                  kind="checkbox"
+                  title={a.title}
+                  kcal={a.kcal}
+                  protein={a.protein}
+                  price={a.price}
+                  selected={!!addOns[a.value]}
+                  onPress={() => setAddOns(s => ({ ...s, [a.value]: !s[a.value] }))}
+                />
+              ))}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {/* What's inside */}
-        <View style={styles.fieldset}>
-          <SectionTitle title="What's inside" />
-          <View style={styles.ingredients}>
-            {INGREDIENTS.map(i => (
-              <LilacTag key={i} label={i} />
-            ))}
+        {product.ingredients?.length || product.allergens?.length ? (
+          <View style={styles.fieldset}>
+            <SectionTitle title="What's inside" />
+            {product.ingredients?.length ? (
+              <View style={styles.ingredients}>
+                {product.ingredients.map(i => (
+                  <LilacTag key={i} label={i} />
+                ))}
+              </View>
+            ) : null}
+            {product.allergens?.length ? (
+              <Text style={styles.allergens}>
+                <Span style={styles.allergensLabel}>Allergens:</Span>{' '}
+                {product.allergens.join(', ').toLowerCase()}
+                {design ? ' · calories lab-checked' : ''}
+              </Text>
+            ) : null}
           </View>
-          <Text style={styles.allergens}>
-            <Span style={styles.allergensLabel}>Allergens:</Span> dairy · calories
-            lab-checked
-          </Text>
-        </View>
+        ) : null}
       </DetailSheet>
     </Screen>
   );
@@ -279,7 +381,10 @@ export default function MealScreen() {
 const styles = StyleSheet.create({
   hero: { height: 300 },
   heroPhoto: { height: 300, paddingBottom: 24, gap: 8 },
+  heroImage: { width: '100%', height: 300 },
   lede: { marginTop: 8 },
+  gone: { paddingVertical: 12, gap: 16, alignItems: 'flex-start' },
+  goneButton: { paddingHorizontal: 20 },
 
   kcalCard: {
     marginTop: 24,
