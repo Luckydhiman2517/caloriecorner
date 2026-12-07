@@ -120,15 +120,18 @@ export default function ItemScreen() {
   const product = params?.productId ? productById(params.productId) : groceries[0];
   if (!product) {
     return (
-      <Screen>
-        <View style={styles.hero}>
-          <PhotoPlaceholder iconSize={24} style={styles.heroPlaceholder} />
+      <Screen
+        overlay={
           <HeroButton
             icon="chevronLeft"
             accessibilityLabel="Back"
             accessibilityRole="link"
             onPress={() => nav.navigate('Listing')}
           />
+        }
+      >
+        <View style={styles.hero}>
+          <PhotoPlaceholder iconSize={24} style={styles.heroPlaceholder} />
         </View>
         <DetailSheet paddingBottom={24}>
           {params?.productId ? (
@@ -179,6 +182,14 @@ function ItemDetail({ product }: { product: Product }) {
   return (
     <Screen
       bottomGap={0}
+      overlay={
+        <HeroButton
+          icon="chevronLeft"
+          accessibilityLabel="Back"
+          accessibilityRole="link"
+          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
+        />
+      }
       footer={
         <DetailAddBar
           name={product.name}
@@ -203,12 +214,6 @@ function ItemDetail({ product }: { product: Product }) {
         ) : (
           <PhotoPlaceholder iconSize={24} style={styles.heroPlaceholder} />
         )}
-        <HeroButton
-          icon="chevronLeft"
-          accessibilityLabel="Back"
-          accessibilityRole="link"
-          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
-        />
         <View style={[styles.delivery, { top: 16 + insets.top }]}>
           <Icon name="clock" size={16} color={colors.lime} />
           <Text style={styles.deliveryText} numberOfLines={1}>
@@ -347,6 +352,14 @@ function DesignItem({ startId }: { startId: string }) {
   return (
     <Screen
       bottomGap={0}
+      overlay={
+        <HeroButton
+          icon="chevronLeft"
+          accessibilityLabel="Back"
+          accessibilityRole="link"
+          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
+        />
+      }
       footer={
         <DetailAddBar
           name={`${NAME}, ${selected.label}`}
@@ -366,12 +379,6 @@ function DesignItem({ startId }: { startId: string }) {
           accessibilityLabel="Bowl of no-added-sugar muesli with yogurt, berries and dates"
           style={styles.heroImage}
           resizeMode="cover"
-        />
-        <HeroButton
-          icon="chevronLeft"
-          accessibilityLabel="Back"
-          accessibilityRole="link"
-          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Listing'))}
         />
         <View style={[styles.delivery, { top: 16 + insets.top }]}>
           <Icon name="clock" size={16} color={colors.lime} />

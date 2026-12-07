@@ -17,6 +17,9 @@ import {
   ALLERGIES,
   DIETS,
   knownAllergies,
+  primaryDiet,
+  profileDiets,
+  sortDiets,
   useDiet,
   type Allergy,
 } from '../../state/diet';
@@ -39,9 +42,10 @@ const DIET_ROWS = DIETS.reduce<DietOption[][]>((rows, d, i) => {
 
 /**
  * 1.9 Diet & allergies — design file: Onboard-Diet.dc.html
- * Step 3 of onboarding, also opened from Account. Picks are a draft until
- * "Show my food" saves them (PATCH /users/me; during onboarding it also
- * marks onboarding done); Back leaves without saving.
+ * Step 3 of onboarding, also opened from Account. More than one diet can be
+ * picked ("Veg + Egg": the shop then shows what suits any of them). Picks
+ * are a draft until "Show my food" saves them (PATCH /users/me; during
+ * onboarding it also marks onboarding done); Back leaves without saving.
  *
  * A signed-in user starts from what they saved: nothing picked and no
  * allergies for a new account (never a pre-ticked allergy they didn't
@@ -49,11 +53,11 @@ const DIET_ROWS = DIETS.reduce<DietOption[][]>((rows, d, i) => {
  */
 export default function DietScreen() {
   const nav = useNav();
-  const { diet, allergies, save } = useDiet();
+  const { diets, allergies, save } = useDiet();
   const { status, me, saveProfile } = useAuth();
   const signedIn = status === 'signedIn' && !!me;
-  const [draftDiet, setDraftDiet] = useState<Diet | null>(
-    signedIn ? me.profile.diet : diet,
+  const [draftDiets, setDraftDiets] = useState<Diet[]>(
+    signedIn ? profileDiets(me.profile) : diets,
   );
   const [draftAllergies, setDraftAllergies] = useState<Allergy[]>(
     signedIn ? knownAllergies(me.profile.allergies) : allergies,
@@ -68,12 +72,19 @@ export default function DietScreen() {
     );
   };
 
+  const toggleDiet = (d: Diet) => {
+    setError(null);
+    setDraftDiets(list =>
+      sortDiets(list.includes(d) ? list.filter(x => x !== d) : [...list, d]),
+    );
+  };
+
   const showMyFood = async () => {
-    if (!draftDiet) {
+    if (!draftDiets.length) {
       return;
     }
     if (!signedIn) {
-      save(draftDiet, draftAllergies); // design preview: local only
+      save(draftDiets, draftAllergies); // design preview: local only
       nav.reset({ index: 0, routes: [{ name: 'Home' }] });
       return;
     }
@@ -81,7 +92,11 @@ export default function DietScreen() {
     setError(null);
     try {
       await saveProfile({
-        diet: draftDiet,
+        // A server from before multi-diet returns no `diets` and takes one
+        // `diet`: send the one that covers them all.
+        ...(me.profile.diets !== undefined
+          ? { diets: draftDiets }
+          : { diet: primaryDiet(draftDiets) }),
         allergies: draftAllergies,
         ...(me.onboarding.completed ? {} : { onboardingCompleted: true }),
       });
@@ -109,7 +124,7 @@ export default function DietScreen() {
           {error ? <FormError message={error} style={styles.error} /> : null}
           <Button
             label="Show my food"
-            disabled={!draftDiet}
+            disabled={!draftDiets.length}
             loading={saving}
             loadingLabel="Saving…"
             onPress={showMyFood}
@@ -132,11 +147,10 @@ export default function DietScreen() {
         <Text style={[type.h1, styles.title]} accessibilityRole="header">
           How do you eat?
         </Text>
-        <View
-          style={styles.tiles}
-          accessibilityRole="radiogroup"
-          accessibilityLabel="How do you eat?"
-        >
+        <Text style={[type.small, styles.titleNote]}>
+          Pick all that apply.
+        </Text>
+        <View style={styles.tiles} accessibilityLabel="How do you eat? Pick all that apply.">
           {DIET_ROWS.map(row => (
             <View key={row[0].value} style={styles.tileRow}>
               {row.map(d => (
@@ -145,11 +159,8 @@ export default function DietScreen() {
                   diet={d.value}
                   label={d.label}
                   note={d.note}
-                  selected={draftDiet === d.value}
-                  onPress={() => {
-                    setDraftDiet(d.value);
-                    setError(null);
-                  }}
+                  selected={draftDiets.includes(d.value)}
+                  onPress={() => toggleDiet(d.value)}
                 />
               ))}
             </View>
@@ -184,9 +195,10 @@ export default function DietScreen() {
 }
 
 /**
- * Diet tile · min 76, r18, padding 12 14, in the diet's own fill; 16px mark
- * + 16/22 700 name in its text colour, 12/16 Ink-2 note. Selected: 2px
- * border in the text colour and a 22px check disc top-right.
+ * Diet tile (a tick box: several can be on) · min 76, r18, padding 12 14,
+ * in the diet's own fill; 16px mark + 16/22 700 name in its text colour,
+ * 12/16 Ink-2 note. Selected: 2px border in the text colour and a 22px
+ * check disc top-right.
  */
 function DietTile({
   diet,
@@ -204,8 +216,8 @@ function DietTile({
   const c = colors.diet[diet];
   return (
     <Tap
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
       accessibilityLabel={`${label}, ${note}`}
       onPress={onPress}
       style={[
@@ -268,7 +280,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.violet,
   },
   title: { marginTop: 16 },
-  tiles: { marginTop: 20, gap: 8 },
+  titleNote: { marginTop: 4 },
+  tiles: { marginTop: 16, gap: 8 },
   tileRow: { flexDirection: 'row', gap: 8 },
   tile: {
     flex: 1,

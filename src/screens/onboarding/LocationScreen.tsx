@@ -10,7 +10,7 @@ import {
   Button,
   Divider,
   Icon,
-  IconCircleButton,
+  ScreenHeader,
   Screen,
   Tap,
   Text,
@@ -95,14 +95,14 @@ export default function LocationScreen() {
 
   return (
     <Screen
+      // Changing the address later: a pinned back header.
+      header={changing ? <ScreenHeader onBack={leave} /> : undefined}
       contentStyle={[
         styles.body,
-        { paddingTop: (changing ? 12 : 24) + insets.top },
+        changing ? styles.bodyUnderHeader : { paddingTop: 24 + insets.top },
       ]}
     >
-      {changing ? (
-        <IconCircleButton onPress={leave} style={styles.back} />
-      ) : (
+      {changing ? null : (
         <>
           <Text style={type.eyebrow}>STEP 1 OF 3 · DELIVERY</Text>
           <View
@@ -332,6 +332,7 @@ function MapArt() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20 },
+  bodyUnderHeader: { paddingTop: 4 },
   steps: { flexDirection: 'row', gap: 4, marginTop: 8 },
   step: {
     flex: 1,
@@ -374,7 +375,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.ink,
   },
-  back: { marginLeft: -4, marginBottom: 4 },
   error: { marginTop: 12 },
   locate: { marginTop: 16, gap: 10 },
   locateUnderHeading: { marginTop: 0 },

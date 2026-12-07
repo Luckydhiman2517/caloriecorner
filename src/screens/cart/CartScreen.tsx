@@ -13,6 +13,11 @@ import {
   Text,
 } from '../../components';
 import { useNav } from '../../navigation/types';
+import {
+  addressLabel,
+  addressLine,
+  useDefaultAddress,
+} from '../../state/addresses';
 import { lightest, useShop } from '../../state/catalog';
 import {
   DELIVERY_FEE,
@@ -47,6 +52,8 @@ export default function CartScreen() {
   const nav = useNav();
   const cart = useCart();
   const [couponsOpen, setCouponsOpen] = useState(false);
+  // The address the order will go to (Checkout uses the same one).
+  const address = useDefaultAddress();
 
   const couponOn = !!cart.coupon && cart.couponShortfall === 0;
   const saving = cart.discount + (DELIVERY_FEE - cart.delivery);
@@ -126,8 +133,20 @@ export default function CartScreen() {
       {/* Delivery details */}
       <DeliveryCard
         accessibilityLabel="Delivery details"
-        title="Delivering to Home"
-        address="Flat 402, 27th Main, HSR Layout Sector 2"
+        title={
+          address
+            ? address.label === 'other'
+              ? 'Delivering to'
+              : `Delivering to ${addressLabel(address)}`
+            : 'Delivery address'
+        }
+        address={
+          address
+            ? [address.flat, addressLine(address)].filter(Boolean).join(', ')
+            : address === undefined
+            ? 'Finding your address…'
+            : 'Add where we should deliver'
+        }
       >
         <Divider style={styles.divider} />
         <View style={styles.etaRow}>

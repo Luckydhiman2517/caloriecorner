@@ -16,15 +16,13 @@ import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em } from '../../theme/type';
 import {
-  HomeHeader,
   MenuNotice,
   ProductPhoto,
   ProductRow,
-  SearchBarLink,
   ShelfEmpty,
   ShelfGrid,
   ShopCartBar,
-  ShopSegmented,
+  ShopTop,
   SortRow,
   inShelf,
   openListing,
@@ -49,10 +47,11 @@ export default function HomeGroceriesScreen() {
   );
 
   return (
-    <Screen floating={<ShopCartBar />} bottomNav={<BottomNav active="home" />}>
-      <HomeHeader />
-      <SearchBarLink />
-      <ShopSegmented active="groceries" />
+    <Screen
+      header={<ShopTop active="groceries" />}
+      floating={<ShopCartBar />}
+      bottomNav={<BottomNav active="home" />}
+    >
       <RulesRow />
 
       {/* Shop by need */}
@@ -171,7 +170,7 @@ const styles = StyleSheet.create({
 
   /* rules row */
   rules: {
-    marginTop: 16,
+    marginTop: 4,
     marginHorizontal: 20,
     height: 60,
     paddingLeft: 10,

@@ -1,10 +1,22 @@
-import type { ReactNode } from 'react';
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import {
+  Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
+  TextInput,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -23,12 +35,24 @@ import { Text } from './Text';
 /**
  * Screen frame: Paper ground, an optional fixed `header`, a scrolling body,
  * then fixed bottom pieces in order: `floating` (cart bar / toast),
- * `footer` (BottomBar CTA) and `bottomNav`.
+ * `footer` (BottomBar CTA) and `bottomNav`. `overlay` sits fixed over the
+ * body (e.g. the back button on a full-bleed photo), so it never scrolls
+ * away.
  *
  * Safe areas: ScreenHeader pads the top inset itself. With no header, pass
  * `padTop` so the body starts at 12 + inset (or handle it yourself, e.g.
  * a full-bleed photo). The last fixed bottom piece pads the bottom inset —
  * BottomBar/BottomNav do; with neither, the body pads it.
+ *
+ * With no header, a strip in `statusBarColor` (default: the background)
+ * fades in behind the status bar as soon as the body scrolls, so content
+ * never runs under the clock.
+ *
+ * Keyboard: the frame shrinks to sit above the keyboard on both platforms.
+ * Android draws edge to edge (the window no longer resizes for the
+ * keyboard), so it needs the same padding as iOS. While the keyboard is up
+ * the bottom nav (and the cart bar over it) step aside, as native tab bars
+ * do, so the field and its button keep the room.
  */
 export function Screen({
   header,
@@ -36,9 +60,11 @@ export function Screen({
   footer,
   floating,
   bottomNav,
+  overlay,
   scroll = true,
   padTop = false,
   background = colors.paper,
+  statusBarColor,
   contentStyle,
   bottomGap = 24,
 }: {
@@ -47,43 +73,177 @@ export function Screen({
   footer?: ReactNode;
   floating?: ReactNode;
   bottomNav?: ReactNode;
+  overlay?: ReactNode;
   scroll?: boolean;
   padTop?: boolean;
   background?: string;
+  /** Colour of the status bar strip once scrolled (no header only). */
+  statusBarColor?: string;
   contentStyle?: StyleProp<ViewStyle>;
   /** Space after the last body element (the design's min-height spacer). */
   bottomGap?: number;
 }) {
   const insets = useSafeAreaInsets();
-  const hasBottom = !!footer || !!bottomNav;
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const keyboardUp = useKeyboardUp();
+  const hideNav = keyboardUp && !!bottomNav;
+  const hasBottom = !!footer || (!!bottomNav && !hideNav);
   const body = [
     padTop ? { paddingTop: insets.top + 12 } : null,
-    { paddingBottom: bottomGap + (hasBottom || floating ? 0 : insets.bottom) },
+    {
+      paddingBottom:
+        bottomGap + (hasBottom || floating || keyboardUp ? 0 : insets.bottom),
+    },
     contentStyle,
   ];
+  const cover = scroll && !header && insets.top > 0;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offsetY = useRef(0);
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+        listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+          offsetY.current = e.nativeEvent.contentOffset.y;
+        },
+      }),
+    [scrollY],
+  );
+  useScrollToFocusedField(scroll ? scrollRef : null, offsetY);
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       {header}
-      {scroll ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={body}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[styles.flex, body]}>{children}</View>
-      )}
-      {floating}
+      <View style={styles.flex}>
+        {scroll ? (
+          <Animated.ScrollView
+            ref={scrollRef}
+            style={styles.flex}
+            contentContainerStyle={body}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={onScroll}
+          >
+            {children}
+          </Animated.ScrollView>
+        ) : (
+          <View style={[styles.flex, body]}>{children}</View>
+        )}
+        {overlay}
+        {cover ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.statusCover,
+              {
+                height: insets.top,
+                backgroundColor: statusBarColor ?? background,
+                opacity: scrollY.interpolate({
+                  inputRange: [0, 8],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          />
+        ) : null}
+      </View>
+      {hideNav ? null : floating}
       {footer}
-      {bottomNav}
+      {hideNav ? null : bottomNav}
     </KeyboardAvoidingView>
   );
+}
+
+/** Space kept between a focused field and the top of the keyboard. */
+const FIELD_GAP = 24;
+
+/**
+ * Once the keyboard is up (and the frame has shrunk above it), scrolls the
+ * body so the field being typed in sits fully in view, its label or error
+ * line included. Neither platform does this for a field low on the page:
+ * Android draws edge to edge, and iOS never scrolls a React Native field
+ * into view on its own.
+ */
+function useScrollToFocusedField(
+  scrollRef: RefObject<ScrollViewInstance | null> | null,
+  offsetY: RefObject<number>,
+) {
+  useEffect(() => {
+    if (!scrollRef) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reveal = () => {
+      const field = TextInput.State.currentlyFocusedInput();
+      const list = scrollRef.current?.getNativeScrollRef?.();
+      if (!field || !list) {
+        return;
+      }
+      list.measureInWindow((_lx: number, listY: number, _lw: number, listH: number) => {
+        field.measureInWindow((_fx: number, fieldY: number, _fw: number, fieldH: number) => {
+          const visibleBottom = listY + listH - FIELD_GAP;
+          // Only fields inside this scroll body (not one in a fixed header).
+          if (fieldY < listY || fieldY + fieldH <= visibleBottom) {
+            return;
+          }
+          const by = Math.min(
+            fieldY + fieldH - visibleBottom,
+            fieldY - listY - FIELD_GAP, // never past the top of the body
+          );
+          if (by > 0) {
+            scrollRef.current?.scrollTo({
+              y: offsetY.current + by,
+              animated: true,
+            });
+          }
+        });
+      });
+    };
+    // After the keyboard frame lands and the frame has re-laid out above it.
+    const onShow = () => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(reveal, Platform.OS === 'ios' ? 60 : 160);
+    };
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', onShow),
+      ...(Platform.OS === 'ios'
+        ? [Keyboard.addListener('keyboardDidChangeFrame', onShow)]
+        : []),
+    ];
+    return () => {
+      subs.forEach(s => s.remove());
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [scrollRef, offsetY]);
+}
+
+/** True while the on-screen keyboard is showing. */
+export function useKeyboardUp() {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(
+      ios ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setUp(true),
+    );
+    const hide = Keyboard.addListener(
+      ios ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setUp(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return up;
 }
 
 /* ───────────── Headers (07.17) ───────────── */
@@ -214,11 +374,16 @@ export function BottomBar({
   border?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  // Over the keyboard there is no home indicator to keep clear of.
+  const keyboardUp = useKeyboardUp();
   return (
     <View
       style={[
         styles.bottomBar,
-        { paddingBottom: 16 + insets.bottom, backgroundColor: background },
+        {
+          paddingBottom: 16 + (keyboardUp ? 0 : insets.bottom),
+          backgroundColor: background,
+        },
         border ? styles.bottomBarBorder : null,
         style,
       ]}
@@ -258,8 +423,11 @@ const TABS: {
 ];
 
 /**
- * Bottom nav (07.14): 72px + inset, white, 1px Line top. Active: Ink
- * + 24×3 Violet bar; inactive: Ink-3. 24px icons, 12px 600 labels.
+ * Bottom nav: 54px + inset, white, 1px Line top. Active: Violet icon and
+ * label (the brand colour) + 24×3 Violet bar; inactive: Ink-3. 24px icons,
+ * 12px labels (700 when active) 2px under them. On iPhones with a home
+ * indicator the labels sit 8px into its 34px inset (still well clear of
+ * it); Android keeps its full inset so 3-button navigation never overlaps.
  */
 export function BottomNav({
   active,
@@ -271,14 +439,18 @@ export function BottomNav({
 }) {
   const insets = useSafeAreaInsets();
   const nav = useNav();
+  const bottom =
+    Platform.OS === 'ios' && insets.bottom > 0
+      ? Math.max(insets.bottom - 8, 8)
+      : insets.bottom;
   return (
     <View
       accessibilityRole="tablist"
-      style={[styles.nav, { height: 72 + insets.bottom, paddingBottom: 8 + insets.bottom }]}
+      style={[styles.nav, { height: NAV_H + bottom, paddingBottom: bottom }]}
     >
       {TABS.map(t => {
         const on = t.key === active;
-        const c = on ? colors.ink : colors.ink3;
+        const c = on ? colors.violet : colors.ink3;
         return (
           <Tap
             key={t.key}
@@ -294,7 +466,9 @@ export function BottomNav({
           >
             {on ? <View style={styles.tabBar} /> : null}
             <Icon name={t.icon} size={24} color={c} strokeWidth={iconStrokeWidth} />
-            <Text style={[styles.tabText, { color: c }]}>{t.label}</Text>
+            <Text style={[styles.tabText, on ? styles.tabTextOn : null, { color: c }]}>
+              {t.label}
+            </Text>
           </Tap>
         );
       })}
@@ -460,9 +634,13 @@ export function PhotoPlaceholder({
   );
 }
 
+/** Bottom nav height above the inset: 24 icon + 2 + 16 label, 6 above and below. */
+const NAV_H = 54;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
+  statusCover: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,7 +669,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 2,
   },
   tabBar: {
     position: 'absolute',
@@ -503,6 +681,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.violet,
   },
   tabText: { ...ff('body', 600), fontSize: 12, lineHeight: 16 },
+  tabTextOn: ff('body', 700),
   cartBar: {
     marginHorizontal: 16,
     backgroundColor: colors.ink,

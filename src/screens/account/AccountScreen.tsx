@@ -1,7 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import {
   BottomNav,
@@ -11,6 +10,7 @@ import {
   Icon,
   IconCircleButton,
   Screen,
+  ScreenHeader,
   Span,
   Tap,
   Text,
@@ -19,7 +19,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider';
 import { useNav } from '../../navigation/types';
 import { DAY_EATEN, groupDigits } from '../../state/cart';
-import { allergyLabel, DIETS, dietLabel, useDiet } from '../../state/diet';
+import { allergyLabel, DIETS, dietsLabel, useDiet } from '../../state/diet';
 import { useGoal } from '../../state/goal';
 import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
@@ -44,9 +44,8 @@ const SAMPLE_STEPS = [
  */
 export default function AccountScreen() {
   const nav = useNav();
-  const insets = useSafeAreaInsets();
   const goal = useGoal();
-  const { diet, allergies } = useDiet();
+  const { diet, diets, allergies } = useDiet();
   const { status, me, signOut, refreshMe } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -68,7 +67,7 @@ export default function AccountScreen() {
   const percent = me ? me.completion.percent : 40;
   const savedCount = me ? me.onboarding.savedAddresses : 2;
   const steps = (me ? me.completion.items : SAMPLE_STEPS).map(i =>
-    i.key === 'diet' && !me ? { ...i, value: dietLabel(diet) } : i,
+    i.key === 'diet' && !me ? { ...i, value: dietsLabel(diets) } : i,
   );
   const goalName = me ? me.summary.goal ?? 'No goal yet' : 'Lose weight · 0.5 kg/week';
   const basis = me?.targets.basis ?? 'estimate';
@@ -79,20 +78,25 @@ export default function AccountScreen() {
     ? "Exact once your profile's done"
     : 'Worked out from your profile';
   const advisories = me?.targets.advisories ?? [];
-  const dietNote = DIETS.find(d => d.value === diet)?.note;
+  // One diet: "Veg · No meat, fish, egg"; several: "Veg + Egg".
+  const dietNote =
+    diets.length === 1 ? DIETS.find(d => d.value === diets[0])?.note : null;
   const dietColors = colors.diet[diet];
 
   return (
     <Screen
+      header={
+        <ScreenHeader
+          back={false}
+          title="Account"
+          right={
+            <IconCircleButton icon="sliders" size={20} accessibilityLabel="Settings" />
+          }
+        />
+      }
       bottomNav={<BottomNav active="account" iconStrokeWidth={1.8} />}
-      contentStyle={[styles.main, { paddingTop: 16 + insets.top }]}
+      contentStyle={styles.main}
     >
-      <View style={styles.titleRow}>
-        <Text style={type.h1} accessibilityRole="header">
-          Account
-        </Text>
-        <IconCircleButton icon="sliders" size={20} accessibilityLabel="Settings" />
-      </View>
 
       {/* Profile */}
       <View accessibilityLabel="Your profile" style={[styles.card, styles.profile]}>
@@ -233,10 +237,14 @@ export default function AccountScreen() {
           />
         </View>
         <View style={[styles.diet, { backgroundColor: dietColors.bg }]}>
-          <DietMark type={diet} style={styles.dietMark} />
+          <View style={styles.dietMarks}>
+            {diets.map(d => (
+              <DietMark key={d} type={d} style={styles.dietMark} />
+            ))}
+          </View>
           <Text style={styles.dietText}>
             <Span style={[styles.dietName, { color: dietColors.fg }]}>
-              {dietLabel(diet)}
+              {dietsLabel(diets)}
             </Span>
             {dietNote ? <Span style={styles.dietNote}> · {dietNote}</Span> : null}
           </Text>
@@ -259,7 +267,8 @@ export default function AccountScreen() {
           first
           icon="orders"
           label="My orders"
-          trailing="1 on the way"
+          // Sample text for the design preview only; real order status comes later.
+          trailing={me ? undefined : '1 on the way'}
           onPress={() => nav.navigate('Orders')}
         />
         <MenuRow
@@ -499,12 +508,6 @@ function MenuRow({
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   main: { paddingHorizontal: 20 },
-  titleRow: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -512,7 +515,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   profile: {
-    marginTop: 16,
+    marginTop: 8,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -693,6 +696,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
+  dietMarks: { flexDirection: 'row', gap: 4 },
   dietMark: { marginTop: 3, backgroundColor: colors.surface },
   dietText: { flex: 1, minWidth: 0, fontSize: 15, lineHeight: 20 },
   dietName: ff('body', 700),

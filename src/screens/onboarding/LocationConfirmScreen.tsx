@@ -145,6 +145,13 @@ export default function LocationConfirmScreen() {
       background={colors.surface}
       bottomGap={0}
       contentStyle={styles.content}
+      // Back stays put over the map while the address sheet scrolls.
+      overlay={
+        <IconCircleButton
+          onPress={() => nav.canGoBack() && nav.goBack()}
+          style={[styles.back, { top: 12 + insets.top }]}
+        />
+      }
     >
       {/* Full-bleed map, 420px */}
       <View
@@ -164,10 +171,6 @@ export default function LocationConfirmScreen() {
         </View>
       </View>
 
-      <IconCircleButton
-        onPress={() => nav.canGoBack() && nav.goBack()}
-        style={[styles.back, { top: 12 + insets.top }]}
-      />
       <IconCircleButton
         icon="locate"
         size={20}

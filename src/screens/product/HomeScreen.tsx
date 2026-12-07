@@ -21,13 +21,11 @@ import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { type } from '../../theme/type';
 import {
-  HomeHeader,
   MealCard,
   MenuNotice,
-  SearchBarLink,
   ShelfGrid,
   ShopCartBar,
-  ShopSegmented,
+  ShopTop,
   openListing,
   openMenu,
   productCard,
@@ -44,10 +42,11 @@ export default function HomeScreen() {
   const picks = goalPicks(meals, 6);
   const browse = browseRows(meals);
   return (
-    <Screen floating={<ShopCartBar />} bottomNav={<BottomNav active="home" />}>
-      <HomeHeader />
-      <SearchBarLink />
-      <ShopSegmented active="meals" />
+    <Screen
+      header={<ShopTop active="meals" />}
+      floating={<ShopCartBar />}
+      bottomNav={<BottomNav active="home" />}
+    >
       <GoalCard />
       <ProfileNudge />
 
@@ -300,7 +299,7 @@ const styles = StyleSheet.create({
 
   /* goal card */
   goal: {
-    marginTop: 16,
+    marginTop: 4,
     marginHorizontal: 20,
     backgroundColor: colors.ink,
     borderRadius: 20,

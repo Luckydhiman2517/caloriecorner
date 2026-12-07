@@ -94,7 +94,10 @@ export type ProfilePatch = Partial<{
   name: string;
   goal: Goal | null;
   paceKgPerWeek: 0.25 | 0.5 | 0.75;
+  /** One diet (servers before multi-diet). */
   diet: Diet | null;
+  /** Every diet picked; wins over `diet`. null clears. */
+  diets: Diet[] | null;
   allergies: string[];
   sex: Sex | null;
   age: number | null;
@@ -153,7 +156,10 @@ export type AccountView = {
   profile: {
     goal: Goal | null;
     paceKgPerWeek: number | null;
+    /** The one diet that covers every diet picked. */
     diet: Diet | null;
+    /** Every diet picked; missing from servers before multi-diet. */
+    diets?: Diet[];
     allergies: string[];
     sex: Sex | null;
     age: number | null;

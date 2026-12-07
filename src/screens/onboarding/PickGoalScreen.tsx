@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   BottomBar,
@@ -13,6 +13,7 @@ import {
   TextLink,
   type IconName,
 } from '../../components';
+import { previewTargets } from '../../api/account';
 import { errorMessage } from '../../api/errors';
 import type { Goal } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
@@ -57,12 +58,52 @@ const GOALS: { value: Goal; title: string; subtitle: string; icon: IconName }[] 
   },
 ];
 
+/**
+ * Daily gap from maintenance per goal before any body details, as the
+ * server works it out (0.5 kg/week = 500 kcal; muscle +250). null: "Eat
+ * healthier" has no calorie number.
+ */
+const GOAL_GAP: Record<Goal, number | null> = {
+  lose: -500,
+  gain: 500,
+  muscle: 250,
+  maintain: 0,
+  healthier: null,
+};
+
 /** 1.8 Pick your goal — design file: Onboard-Goal.dc.html */
 export default function PickGoalScreen() {
   const nav = useNav();
-  const { target } = useGoal();
+  const { maintenance } = useGoal();
   const { status, me, saveProfile } = useAuth();
   const [goal, setGoal] = useState<Goal>(me?.profile.goal ?? 'lose');
+  // "Starting target" follows the goal being picked: an instant estimate,
+  // then the server's own number for it (POST /users/me/targets/preview,
+  // nothing saved).
+  const [preview, setPreview] = useState<{ goal: Goal; kcal: number | null }>();
+  useEffect(() => {
+    if (status !== 'signedIn') {
+      return;
+    }
+    let live = true;
+    previewTargets({ goal })
+      .then(({ targets }) => {
+        if (live) {
+          setPreview({ goal, kcal: targets.hasCalorieTarget ? targets.kcal : null });
+        }
+      })
+      .catch(() => {}); // keep the estimate
+    return () => {
+      live = false;
+    };
+  }, [goal, status]);
+  const gap = GOAL_GAP[goal];
+  const target =
+    preview?.goal === goal
+      ? preview.kcal
+      : gap === null
+      ? null
+      : maintenance + gap;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toDiet = () => nav.navigate('Diet');
@@ -153,15 +194,21 @@ export default function PickGoalScreen() {
           </View>
           <View style={styles.targetBody}>
             <Text style={type.fieldLabel}>Starting target</Text>
-            <Kcal
-              value={`≈ ${groupDigits(target)}`}
-              unit="kcal/day"
-              size="L"
-              style={styles.targetValue}
-              unitStyle={styles.targetUnit}
-            />
+            {target === null ? (
+              <Text style={[type.h3, styles.noTarget]}>No calorie target</Text>
+            ) : (
+              <Kcal
+                value={`≈ ${groupDigits(target)}`}
+                unit="kcal/day"
+                size="L"
+                style={styles.targetValue}
+                unitStyle={styles.targetUnit}
+              />
+            )}
             <Text style={styles.targetNote}>
-              Fine-tune it later in your profile.
+              {target === null
+                ? 'We pick clean, balanced food for you.'
+                : 'Fine-tune it later in your profile.'}
             </Text>
           </View>
         </View>
@@ -201,6 +248,7 @@ const styles = StyleSheet.create({
   },
   targetBody: { flex: 1, minWidth: 0 },
   targetValue: { marginTop: 2 },
+  noTarget: { marginTop: 4, color: colors.violetDeep },
   // The design's unit is 12px 700 in the number's Violet Deep.
   targetUnit: { ...ff('body', 700), fontSize: 12, color: colors.violetDeep },
   targetNote: {

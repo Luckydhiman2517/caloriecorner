@@ -101,15 +101,18 @@ export default function MealScreen() {
 
   if (!product) {
     return (
-      <Screen>
-        <View style={styles.hero}>
-          <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
+      <Screen
+        overlay={
           <HeroButton
             icon="chevronLeft"
             accessibilityLabel="Back"
             accessibilityRole="link"
             onPress={() => nav.navigate('Home')}
           />
+        }
+      >
+        <View style={styles.hero}>
+          <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
         </View>
         <DetailSheet paddingBottom={28}>
           {params?.productId ? (
@@ -175,6 +178,25 @@ function MealDetail({ product }: { product: Product }) {
   return (
     <Screen
       bottomGap={0}
+      // Back and favourite stay over the photo while the page scrolls.
+      overlay={
+        <>
+          <HeroButton
+            icon="chevronLeft"
+            accessibilityLabel="Back"
+            accessibilityRole="link"
+            onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Home'))}
+          />
+          <HeroButton
+            icon="heart"
+            iconSize={20}
+            side="right"
+            accessibilityLabel="Save to favourites"
+            accessibilityRole="togglebutton"
+            accessibilityState={{ checked: false }}
+          />
+        </>
+      }
       footer={
         <DetailAddBar
           name={product.name}
@@ -200,20 +222,6 @@ function MealDetail({ product }: { product: Product }) {
         ) : (
           <PhotoPlaceholder iconSize={24} style={styles.heroPhoto} />
         )}
-        <HeroButton
-          icon="chevronLeft"
-          accessibilityLabel="Back"
-          accessibilityRole="link"
-          onPress={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Home'))}
-        />
-        <HeroButton
-          icon="heart"
-          iconSize={20}
-          side="right"
-          accessibilityLabel="Save to favourites"
-          accessibilityRole="togglebutton"
-          accessibilityState={{ checked: false }}
-        />
       </View>
 
       <DetailSheet paddingBottom={28}>

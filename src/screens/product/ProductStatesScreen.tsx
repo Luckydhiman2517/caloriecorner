@@ -293,23 +293,29 @@ function ToastLink({ onPress, offset }: { onPress: () => void; offset: number })
  */
 function DietSheet() {
   const nav = useNav();
-  const { diet, allergies, setDiet } = useDiet();
-  const [pick, setPick] = useState<Diet>(diet);
+  const { diets, allergies, setDiets } = useDiet();
+  const [pick, setPick] = useState<Diet[]>(diets);
   const allergyText = allergies.length
     ? allergies.map(allergyLabel).join(', ')
     : 'None';
   return (
     <View style={styles.sheet}>
       <SheetHead title="Your diet" />
-      <View accessibilityRole="radiogroup" accessibilityLabel="Diet" style={styles.tiles}>
+      <View accessibilityLabel="Diet, pick all that apply" style={styles.tiles}>
         {DIETS.map(d => (
           <DietTile
             key={d.value}
             diet={d.value}
             label={d.label}
             note={d.note}
-            selected={pick === d.value}
-            onPress={() => setPick(d.value)}
+            selected={pick.includes(d.value)}
+            onPress={() =>
+              setPick(list =>
+                list.includes(d.value)
+                  ? list.filter(x => x !== d.value)
+                  : [...list, d.value],
+              )
+            }
           />
         ))}
       </View>
@@ -327,7 +333,12 @@ function DietSheet() {
           <Text style={type.link}>Edit</Text>
         </Tap>
       </View>
-      <Button label="Apply" onPress={() => setDiet(pick)} style={styles.apply} />
+      <Button
+        label="Apply"
+        disabled={!pick.length}
+        onPress={() => setDiets(pick)}
+        style={styles.apply}
+      />
     </View>
   );
 }
@@ -353,8 +364,8 @@ function DietTile({
   const c = colors.diet[diet];
   return (
     <Tap
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
       accessibilityLabel={`${label}, ${note}`}
       onPress={onPress}
       pressScale={0.99}

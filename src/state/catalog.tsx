@@ -197,23 +197,24 @@ export function useCatalog(): CatalogValue {
 }
 
 /**
- * The menu for the user's diet (07.2 diet pill): veg sees veg, vegan and
+ * The menu for the user's diets (07.2 diet pill): veg sees veg, vegan and
  * Jain dishes; egg adds egg; non-veg sees everything, including products
- * whose diet the shop hasn't given. Pack sizes of one product show once.
+ * whose diet the shop hasn't given. Several diets: what suits any of them.
+ * Pack sizes of one product show once.
  */
 export function useShop() {
   const catalog = useCatalog();
-  const { diet } = useDiet();
+  const { diets } = useDiet();
   return useMemo(() => {
-    const products = catalog.products.filter(p => !p.packOf && suitsDiet(diet, p));
+    const products = catalog.products.filter(p => !p.packOf && suitsDiet(diets, p));
     return {
       ...catalog,
-      diet,
+      diets,
       products,
       meals: products.filter(p => p.kind === 'meal'),
       groceries: products.filter(p => p.kind === 'grocery'),
     };
-  }, [catalog, diet]);
+  }, [catalog, diets]);
 }
 
 /* ───────────── Picks ───────────── */

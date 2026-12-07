@@ -8,7 +8,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { isBusy, subscribeBusy } from '../api/busy';
 import { colors, shadows } from '../theme/colors';
 import { ff } from '../theme/fonts';
@@ -36,7 +36,7 @@ const BITS = [
 ];
 
 /** True while the user asked the system to reduce motion. */
-function useReduceMotion() {
+export function useReduceMotion() {
   const [reduce, setReduce] = useState(false);
   useEffect(() => {
     let live = true;
@@ -255,9 +255,10 @@ const CARD_RADIUS = 20;
 
 /**
  * Shows the food loader in the middle of the screen while a user-triggered
- * API call runs: a small card with a white-to-Violet gradient, no scrim over
- * the screen. A clear layer under it still takes every tap, so nothing is
- * sent twice. Mounted once, above the navigator (App.tsx).
+ * API call runs: a small plain white card (no gradient: it drew a coloured
+ * bar down the card's edge), no scrim over the screen. A clear layer under
+ * it still takes every tap, so nothing is sent twice. Mounted once, above
+ * the navigator (App.tsx).
  */
 export function GlobalLoader() {
   const visible = useBusyOverlay();
@@ -289,21 +290,6 @@ export function GlobalLoader() {
         accessibilityRole="progressbar"
         accessibilityLabel="Loading"
       >
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id="loaderCard" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={colors.surface} />
-              <Stop offset="0.5" stopColor={colors.violetMist} />
-              <Stop offset="1" stopColor={colors.violet} stopOpacity={0.3} />
-            </LinearGradient>
-          </Defs>
-          <Rect
-            width="100%"
-            height="100%"
-            rx={CARD_RADIUS}
-            fill="url(#loaderCard)"
-          />
-        </Svg>
         <FoodLoader />
       </View>
     </Animated.View>
@@ -332,8 +318,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // White base under the gradient (its last stop is see-through Violet), so
-  // the card reads as white → light purple on any screen.
   card: {
     minWidth: 188,
     paddingVertical: 16,

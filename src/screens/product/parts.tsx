@@ -32,6 +32,7 @@ import {
   Badge,
   Button,
   CartBar,
+  DIET_LABEL,
   DietMark,
   Icon,
   Kcal,
@@ -54,7 +55,7 @@ import {
   type ProductId,
 } from '../../state/cart';
 import { useShop } from '../../state/catalog';
-import { dietLabel, useDiet } from '../../state/diet';
+import { dietsLabel, dietsShortLabel, useDiet } from '../../state/diet';
 import { addressLabel, addressLine, useDefaultAddress } from '../../state/addresses';
 import { useAuth } from '../../auth/AuthProvider';
 import { colors, shadows, type Diet as DietType } from '../../theme/colors';
@@ -181,7 +182,8 @@ export function PillChip({
 /* ───────────── Diet pill (07.2) ───────────── */
 
 /**
- * Diet pill "Egg ▾" — reads the user's diet (useDiet). 36 in a 44 hit,
+ * Diet pill "Egg ▾" / "Veg + Egg ▾" — reads the user's diets (useDiet), in
+ * the colours of the one that covers them all. 36 in a 44 hit,
  * padding 0 10 0 12, 13/18 600, 14px mark and a 16px chevron.
  * `tinted` (Home, Listing): the diet's own colours — tile fill, 1px mark
  * colour border, diet text colour. Otherwise (Meals menu): white with a
@@ -199,13 +201,13 @@ export function DietChip({
   style?: StyleProp<ViewStyle>;
 }) {
   const nav = useNav();
-  const { diet } = useDiet();
-  const label = dietLabel(diet);
+  const { diet, diets } = useDiet();
+  const label = dietsShortLabel(diets);
   const c = colors.diet[diet];
   const fg = tinted ? c.fg : colors.ink;
   return (
     <Tap
-      accessibilityLabel={`Diet: ${label}. Change`}
+      accessibilityLabel={`Diet: ${dietsLabel(diets)}. Change`}
       onPress={onPress ?? (() => nav.navigate('Diet'))}
       style={[styles.pillHit, style]}
     >
@@ -334,6 +336,21 @@ export function ShopSegmented({
       }}
       style={[styles.shop, style]}
     />
+  );
+}
+
+/**
+ * The two home tabs' pinned header: location, diet pill and avatar, the
+ * search bar and the Meals / Groceries switch. It stays put while the
+ * page scrolls under it (Screen `header`), and paints the status bar area.
+ */
+export function ShopTop({ active }: { active: Shop }) {
+  return (
+    <View style={styles.shopTop}>
+      <HomeHeader />
+      <SearchBarLink />
+      <ShopSegmented active={active} />
+    </View>
   );
 }
 
@@ -576,12 +593,13 @@ export function SoldOut() {
   );
 }
 
-/* ───────────── Meal card (200 wide, horizontal rails) ───────────── */
+/* ───────────── Meal card (184 wide, horizontal rails) ───────────── */
 
 /**
- * Meal card (Home rail): 200px, r18, 1px Line. 112px photo with the USP
- * chip at 10/10, a 2-line name box, then kcal + protein (line 24) over
- * price and ADD / stepper.
+ * Meal card (Home rail): 184px, r18, 1px Line, 10px side padding. 100px
+ * photo with the USP chip at 10/10, a 2-line name box (14/18, the diet
+ * mark after the last word), then kcal + protein (line 24) over a 32px
+ * price row with ADD / stepper (their 44px hit spills 6px over it).
  */
 export function MealCard({
   photo,
@@ -634,35 +652,45 @@ export function MealCard({
         onPress={onPress ?? (() => navigateTo(nav, to, productId ? { productId } : undefined))}
       >
         <View style={styles.mealPhoto}>
-          <ProductPhoto photo={photo} width="100%" height={112} />
+          <ProductPhoto photo={photo} width="100%" height={MEAL_PHOTO_H} />
           {chip ? (
             <Badge label={chip.label} tone={chip.tone} style={styles.mealBadge} />
           ) : null}
         </View>
         <View style={styles.mealBody}>
           <View style={styles.mealNameBox}>
-            <View style={styles.nameRow}>
-              <DietMark type={diet} style={styles.mark3} />
-              <Text style={styles.name15} numberOfLines={2}>
-                {name}
-              </Text>
-            </View>
+            <Text
+              style={styles.mealName}
+              numberOfLines={2}
+              accessibilityLabel={diet ? `${name}, ${DIET_LABEL[diet]}` : name}
+            >
+              {name}
+              {diet ? (
+                <>
+                  {/* No-break space: the mark wraps with the last word. */}
+                  {'\u00A0'}
+                  <DietMark type={diet} size={12} style={styles.mealMark} />
+                </>
+              ) : null}
+            </Text>
           </View>
         </View>
       </Tap>
       <View style={styles.mealFooter}>
         <KcalLine kcal={kcal} unit={unit} protein={protein} />
         <View style={styles.mealPriceRow}>
-          <Text style={type.price} numberOfLines={1}>
+          <Text style={[type.price, styles.flexShrink]} numberOfLines={1}>
             {price}
           </Text>
-          <QtySlot
-            action={action}
-            productId={productId}
-            name={name}
-            initialQty={initialQty}
-            onQtyChange={onQtyChange}
-          />
+          <View style={styles.mealQty}>
+            <QtySlot
+              action={action}
+              productId={productId}
+              name={name}
+              initialQty={initialQty}
+              onQtyChange={onQtyChange}
+            />
+          </View>
         </View>
       </View>
     </View>
@@ -1014,7 +1042,7 @@ export function MenuNotice({
           {`No ${what} for your diet yet`}
         </Text>
         <Text style={styles.emptyHint}>
-          {`You're set to ${dietLabel(shop.diet)}. New dishes and groceries are added often.`}
+          {`You're set to ${dietsLabel(shop.diets)}. New dishes and groceries are added often.`}
         </Text>
         <Button
           variant="secondary"
@@ -1204,6 +1232,8 @@ export function takeMenuIntent(): MenuCategory | null {
   return c;
 }
 
+const MEAL_PHOTO_H = 100;
+
 const styles = StyleSheet.create({
   /* pill */
   pillHit: { height: 44, justifyContent: 'center' },
@@ -1279,6 +1309,7 @@ const styles = StyleSheet.create({
 
   /* shop segmented */
   shop: { marginTop: 12, marginHorizontal: 20 },
+  shopTop: { paddingBottom: 12, backgroundColor: colors.paper },
 
   /* kcal lines */
   kpInline: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
@@ -1296,9 +1327,9 @@ const styles = StyleSheet.create({
   /* wide ADD */
   addHit: { height: 44, justifyContent: 'center' },
   add: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 999,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 13,
     borderWidth: 1.5,
     borderColor: colors.ink,
     backgroundColor: colors.surface,
@@ -1307,9 +1338,9 @@ const styles = StyleSheet.create({
   },
   addText: {
     ...ff('body', 700),
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 16,
-    letterSpacing: em(0.04, 13),
+    letterSpacing: em(0.04, 12),
     color: colors.ink,
   },
   soldOut: { borderWidth: 1, borderColor: colors.lineStrong },
@@ -1328,29 +1359,36 @@ const styles = StyleSheet.create({
 
   /* meal card */
   mealCard: {
-    width: 200,
+    width: 184,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 18,
     overflow: 'hidden',
   },
-  mealPhoto: { height: 112 },
+  mealPhoto: { height: MEAL_PHOTO_H },
   mealBadge: { position: 'absolute', left: 10, top: 10 },
-  mealBody: { paddingTop: 12, paddingHorizontal: 12 },
-  mealNameBox: { height: 40, overflow: 'hidden' },
+  mealBody: { paddingTop: 10, paddingHorizontal: 10 },
+  mealNameBox: { height: 36, overflow: 'hidden' },
+  mealName: { ...ff('body', 600), fontSize: 14, lineHeight: 18 },
+  /** Inline after the name: lifted to sit centred on the lowercase letters. */
+  mealMark: { transform: [{ translateY: 1 }] },
   mealFooter: {
     marginTop: 'auto',
-    paddingTop: 8,
-    paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingTop: 4,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
   },
   mealPriceRow: {
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
+  /** ADD / stepper keep their 44px hit; the row is only as tall as the pill. */
+  mealQty: { marginVertical: -6 },
+  flexShrink: { flexShrink: 1 },
 
   /* product row */
   productRow: {

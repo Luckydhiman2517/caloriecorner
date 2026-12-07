@@ -84,9 +84,17 @@ const SUITS: Record<Diet, (Diet | null)[]> = {
   jain: ['jain'],
 };
 
-/** True when someone eating `diet` can be shown `product`. */
-export const suitsDiet = (diet: Diet, product: Pick<Product, 'diet'>) =>
-  SUITS[diet].includes(product.diet);
+/**
+ * True when someone eating `diet` can be shown `product`. With several
+ * diets ("Veg + Egg"), anything that suits one of them.
+ */
+export const suitsDiet = (
+  diet: Diet | readonly Diet[],
+  product: Pick<Product, 'diet'>,
+) =>
+  (typeof diet === 'string' ? [diet] : diet).some(d =>
+    SUITS[d].includes(product.diet),
+  );
 
 /* ───────────── The menu in use ───────────── */
 

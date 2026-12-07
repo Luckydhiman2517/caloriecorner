@@ -7,7 +7,7 @@ export { Badge, DietMark, DIET_LABEL, Kcal, Rating, type BadgeTone } from './Bad
 export { Chip } from './Chip';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ErrorBoundary } from './ErrorBoundary';
-export { FoodLoader, GlobalLoader, useBusyOverlay } from './FoodLoader';
+export { FoodLoader, GlobalLoader, useBusyOverlay, useReduceMotion } from './FoodLoader';
 export { Stepper, AddButton, AddOrStepper } from './Stepper';
 export {
   Segmented,

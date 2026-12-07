@@ -39,6 +39,8 @@ type Account = {
   defaultAddress?: number;
   goal: string | null;
   diet: string | null;
+  /** Every diet picked (servers with multi-diet). */
+  diets?: string[];
   allergies: string[];
   completedAt: string | null;
   /** Body & activity: whatever PATCH /users/me stored. */
@@ -93,7 +95,8 @@ function targetsOf(a: Pick<Account, 'goal' | 'body' | 'calorieTarget'>) {
   };
 }
 
-function fakeApi(accounts: Account[]) {
+/** `multiDiet: false` acts like a server from before "pick more than one diet". */
+function fakeApi(accounts: Account[], { multiDiet = true } = {}) {
   const byPhone = new Map(accounts.map(a => [a.phone, a]));
   const challenges = new Map<
     string,
@@ -150,6 +153,7 @@ function fakeApi(accounts: Account[]) {
         goal: a.goal,
         paceKgPerWeek: 0.5,
         diet: a.diet,
+        ...(multiDiet ? { diets: a.diets ?? (a.diet ? [a.diet] : []) } : {}),
         allergies: a.allergies,
         sex: b.sex ?? null,
         age: b.age ?? null,
@@ -379,8 +383,15 @@ function fakeApi(accounts: Account[]) {
         if (c.body.goal) {
           me.goal = c.body.goal;
         }
+        if (c.body.diets && multiDiet) {
+          me.diets = c.body.diets;
+          me.diet = c.body.diets.includes('egg') ? 'egg' : c.body.diets[0];
+        } else if (c.body.diets) {
+          return fail(400, 'VALIDATION_ERROR');
+        }
         if (c.body.diet) {
           me.diet = c.body.diet;
+          me.diets = [c.body.diet];
         }
         if (c.body.allergies) {
           me.allergies = c.body.allergies;
@@ -541,11 +552,15 @@ test('new user: phone → code (wrong, then right) → address → goal → diet
   expect(visible('How do you eat?')).toBe(true);
   await tap('Show my food');
   expect(sent('PATCH', '/users/me')).toHaveLength(1);
+  // More than one diet: Veg + Egg (tapping Vegan twice leaves it off).
+  await tap('Egg');
+  await tap('Vegan');
+  await tap('Veg');
   await tap('Vegan');
   await tap('Gluten');
   await tap('Show my food');
   expect(sent('PATCH', '/users/me')[1].body).toEqual({
-    diet: 'vegan',
+    diets: ['veg', 'egg'],
     allergies: ['gluten'],
     onboardingCompleted: true,
   });
@@ -577,6 +592,30 @@ test('half-onboarded account resumes at its next step (diet)', async () => {
   await tap('Verify & continue');
   expect(visible('How do you eat?')).toBe(true);
   expect(visible('STEP 3 OF 3 · FOOD')).toBe(true);
+});
+
+test('a server from before multi-diet gets the one diet that covers the picks', async () => {
+  calls = installFetch(
+    fakeApi([{ ...blank('+919000000005'), addresses: [{}], goal: 'lose' }], {
+      multiDiet: false,
+    }).handler,
+  );
+  await launch();
+  await tap('Continue with phone');
+  await type('Mobile number', '9000000005');
+  await tap('Get OTP');
+  await type('6-digit code', '123456');
+  await tap('Verify & continue');
+  expect(visible('How do you eat?')).toBe(true);
+  await tap('Vegan');
+  await tap('Jain');
+  await tap('Show my food');
+  expect(sent('PATCH', '/users/me')[0].body).toEqual({
+    diet: 'veg',
+    allergies: [],
+    onboardingCompleted: true,
+  });
+  expect(visible('kcal left today')).toBe(true);
 });
 
 test('suspended account gets the support message and stays signed out', async () => {

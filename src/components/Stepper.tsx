@@ -12,7 +12,7 @@ type StepperProps = {
   /** Item name, for "Remove <item>" / "Increase <item>" labels. */
   name?: string;
   /**
-   * compact  · cards: 36px visual pill in a 44px hit, 40px buttons
+   * compact  · cards: 32px visual, r13, in a 44px hit, 36px buttons
    * standard · 44×44 buttons, 1.5px Ink pill
    * bar      · bottom bar: 52 high, r14, 48×52 buttons
    */
@@ -56,7 +56,7 @@ export function Stepper({
   );
 }
 
-/** ADD · 36px visual in a 44px hit, 1.5px Ink, 13px 700 0.04em. */
+/** ADD · 32px visual, r13, in a 44px hit, 1.5px Ink, 12px 700 0.04em. */
 export function AddButton({
   onPress,
   name = 'item',
@@ -115,14 +115,14 @@ const SIZES = {
       position: 'absolute',
       left: 0,
       right: 0,
-      top: 4,
-      bottom: 4,
+      top: 6,
+      bottom: 6,
       borderWidth: 1.5,
       borderColor: colors.ink,
-      borderRadius: 999,
+      borderRadius: 13,
       backgroundColor: colors.surface,
     },
-    btn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+    btn: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   }),
   standard: StyleSheet.create({
     wrap: { height: 44, flexDirection: 'row', alignItems: 'center' },
@@ -167,10 +167,10 @@ const styles = StyleSheet.create({
   },
   addHit: { height: 44, justifyContent: 'center' },
   add: {
-    height: 36,
-    minWidth: 64,
-    paddingHorizontal: 14,
-    borderRadius: 999,
+    height: 32,
+    minWidth: 60,
+    paddingHorizontal: 12,
+    borderRadius: 13,
     borderWidth: 1.5,
     borderColor: colors.ink,
     backgroundColor: colors.surface,
@@ -179,9 +179,9 @@ const styles = StyleSheet.create({
   },
   addText: {
     ...ff('body', 700),
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 16,
-    letterSpacing: 13 * 0.04,
+    letterSpacing: 12 * 0.04,
     color: colors.ink,
   },
 });

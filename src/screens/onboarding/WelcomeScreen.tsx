@@ -1,13 +1,6 @@
 import { useEffect } from 'react';
-import {
-  Image,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { images } from '../../assets/images';
 import { useAuth } from '../../auth/AuthProvider';
 import {
   Button,
@@ -23,21 +16,17 @@ import { colors } from '../../theme/colors';
 import { ff } from '../../theme/fonts';
 import { em } from '../../theme/type';
 import { TermsLine } from './TermsLine';
+import { WelcomePhotos } from './WelcomePhotos';
 
-/** Photo block height; the Ink sheet overlaps its last 28px. */
-const HERO_H = 612;
-/** welcome-bowl-hero.jpg is 941×1672 (portrait, so it covers the block sharply). */
-const PHOTO_W = 941;
-const PHOTO_H = 1672;
-/** CSS `object-position: 50% 50%`: the bowl stays centred. */
-const PHOTO_X = 0.5;
-const PHOTO_Y = 0.5;
-
-/** 1.1 Welcome — design file: Onboard-Welcome.dc.html */
+/**
+ * 1.1 Welcome — design file: Onboard-Welcome.dc.html
+ * One fixed page, never a scroll: the photos take whatever height the Ink
+ * sheet leaves (the sheet overlaps their last 28px), so the CTA is always on
+ * screen, from a small phone to a tall one.
+ */
 export default function WelcomeScreen() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   // "You were signed out…" after the server ended the session.
   const { notice, clearNotice } = useAuth();
   useEffect(() => {
@@ -48,54 +37,15 @@ export default function WelcomeScreen() {
     return () => clearTimeout(id);
   }, [notice, clearNotice]);
 
-  // object-fit: cover, positioned 38% across like the design.
-  const scale = Math.max(width / PHOTO_W, HERO_H / PHOTO_H);
-  const photo = {
-    width: PHOTO_W * scale,
-    height: PHOTO_H * scale,
-    left: (width - PHOTO_W * scale) * PHOTO_X,
-    top: (HERO_H - PHOTO_H * scale) * PHOTO_Y,
-  };
-
   return (
-    <Screen background={colors.ink} bottomGap={0} contentStyle={styles.content}>
+    <Screen
+      scroll={false}
+      background={colors.ink}
+      bottomGap={0}
+      contentStyle={styles.content}
+    >
       <View style={styles.hero}>
-        <Image
-          source={images.welcomeBowlHero}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel="Bowl of yogurt with granola, almonds, berries and banana"
-          style={[styles.photo, photo]}
-          resizeMode="cover"
-        />
-        <Svg
-          width="100%"
-          height={160 + insets.top}
-          style={styles.scrim}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Defs>
-            <LinearGradient id="welcomeScrim" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.ink} stopOpacity={0.6} />
-              <Stop offset="1" stopColor={colors.ink} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#welcomeScrim)" />
-        </Svg>
-
-        {/* 3-step progress strip: photo 1 of 3 */}
-        <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel="Photo 1 of 3"
-          style={[styles.strip, { top: 12 + insets.top }]}
-        >
-          <View style={[styles.stripStep, styles.stripOn]} />
-          <View style={styles.stripStep} />
-          <View style={styles.stripStep} />
-        </View>
+        <WelcomePhotos />
 
         <LogoPill style={[styles.logo, { top: 28 + insets.top }]} />
 
@@ -130,28 +80,11 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1 },
-  hero: { height: HERO_H, overflow: 'hidden' },
-  photo: { position: 'absolute' },
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0 },
-  strip: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    gap: 4,
-  },
-  stripStep: {
-    flex: 1,
-    height: 3,
-    borderRadius: 999,
-    backgroundColor: colors.white35,
-  },
-  stripOn: { backgroundColor: '#FFFFFF' },
+  content: { flex: 1 },
+  hero: { flex: 1, overflow: 'hidden' },
   logo: { position: 'absolute', left: 16 },
   notice: { position: 'absolute', left: 16, right: 16 },
   sheet: {
-    flexGrow: 1,
     marginTop: -28,
     paddingTop: 28,
     paddingHorizontal: 20,
@@ -169,7 +102,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   h1Accent: { color: colors.lime },
-  spacer: { flexGrow: 1, minHeight: 24 },
+  spacer: { height: 28 },
   cta: { gap: 10 },
   terms: { marginTop: 12 },
 });

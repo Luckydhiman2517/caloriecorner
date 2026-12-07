@@ -1,10 +1,14 @@
 /**
- * The eight photos from the design (uploaded assets on the canvas).
+ * The photos from the design (uploaded assets on the canvas), plus the Welcome slider's.
  * Comment = the alt text the design uses for it.
  */
 export const images = {
   /** 941×1672 · "Bowl of yogurt with granola, almonds, raspberries, blueberries and banana" — Welcome hero */
   welcomeBowlHero: require('./welcome-bowl-hero.jpg'),
+  /** 924×2000 · "Punnet of blueberries and a carton of eggs, one cracked" — Welcome slider */
+  welcomeEggsBlueberries: require('./welcome-eggs-blueberries.jpg'),
+  /** 924×2000 · "Moong sprout chaat and a bowl of yogurt" — Welcome slider */
+  welcomeSproutsYogurt: require('./welcome-sprouts-yogurt.jpg'),
   /** 1179×640 · "Top-down bowl of yogurt with muesli, berries and dates" — grocery hero */
   muesliBowlHero: require('./muesli-bowl-hero.jpg'),
   /** 951×477 · "Berry muesli yogurt bowl" — meal cards */

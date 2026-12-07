@@ -63,32 +63,33 @@ export default function ListingScreen() {
   return (
     <Screen
       header={
-        <ScreenHeader
-          title="Calorie shelves"
-          subtitle={plural(results.length, 'pick', 'picks')}
-          onBack={() => nav.navigate('Home')}
-          right={<DietChip />}
-          style={styles.header}
-        />
+        // The title and the search field stay put while the results scroll.
+        <View style={styles.top}>
+          <ScreenHeader
+            title="Calorie shelves"
+            subtitle={plural(results.length, 'pick', 'picks')}
+            onBack={() => nav.navigate('Home')}
+            right={<DietChip />}
+            style={styles.header}
+          />
+          <View style={styles.searchBox}>
+            <Icon name="search" size={20} color={colors.ink3} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search meals and groceries"
+              placeholderTextColor={colors.ink3}
+              accessibilityLabel="Search"
+              returnKeyType="search"
+              autoCorrect={false}
+              style={styles.searchInput}
+            />
+          </View>
+        </View>
       }
       floating={<ShopCartBar />}
       bottomNav={<BottomNav active="search" />}
     >
-      {/* Search field */}
-      <View style={styles.searchBox}>
-        <Icon name="search" size={20} color={colors.ink3} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search meals and groceries"
-          placeholderTextColor={colors.ink3}
-          accessibilityLabel="Search"
-          returnKeyType="search"
-          autoCorrect={false}
-          style={styles.searchInput}
-        />
-      </View>
-
       {/* Calorie shelves + one sort */}
       <ShelfGrid
         columns={3}
@@ -122,6 +123,7 @@ export default function ListingScreen() {
 }
 
 const styles = StyleSheet.create({
+  top: { paddingBottom: 12, backgroundColor: colors.paper },
   header: { paddingBottom: 0 },
 
   /* search field */
@@ -149,7 +151,7 @@ const styles = StyleSheet.create({
   },
 
   /* shelves, sort */
-  shelves: { marginTop: 12 },
+  shelves: { marginTop: 4 },
   sort: { marginTop: 4 },
 
   /* results */
